@@ -14,6 +14,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class RunManager {
 
     static final int KEEP_RUNS = 20;
+    /** How long a stopped controller may take to emit its final results before it is interrupted. */
+    static final long STOP_GRACE_MS = 800;
     /** How long the controller waits for workers to die after a stop. */
     static final long JOIN_TIMEOUT_MS = 2000;
 
@@ -88,7 +90,11 @@ public class RunManager {
         if (runs.size() <= KEEP_RUNS) return;
         Iterator<Run> it = runs.values().iterator();
         while (it.hasNext() && runs.size() > KEEP_RUNS) {
-            if (it.next().finished) it.remove();
+            Run old = it.next();
+            if (old.finished) {
+                it.remove();
+                services.eventBus().dropRun(old.runId); // free its event log too
+            }
         }
     }
 
@@ -105,10 +111,20 @@ public class RunManager {
         Run run = find(runId);
         if (run == null) return false;
         if (!run.finished && run.userStopped.compareAndSet(false, true)) {
-            // Order matters: raise the flag + interrupt workers first, then interrupt the
-            // controller (which may be sitting in scenario.run() waiting for the duration).
+            // Raise the stop flag and interrupt the workers. The controller wakes from awaitStop()
+            // by itself (notifyAll) and then still emits the scenario's final metrics; interrupting
+            // it right away would skip them. Only a controller that is still busy after a grace
+            // period gets interrupted, so Stop stays bounded even for a misbehaving scenario.
             run.ctx.requestStop();
-            run.controller.interrupt();
+            Thread controller = run.controller;
+            Thread.ofPlatform().name("stop-watchdog-" + run.runId).daemon(true).start(() -> {
+                try {
+                    controller.join(STOP_GRACE_MS);
+                } catch (InterruptedException ignored) {
+                    return;
+                }
+                if (controller.isAlive()) controller.interrupt();
+            });
         }
         return true;
     }

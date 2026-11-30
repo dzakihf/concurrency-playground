@@ -89,6 +89,11 @@ public class StubEventBus implements EventBus {
     }
 
     @Override
+    public synchronized void dropRun(String runId) {
+        runs.remove(runId);
+    }
+
+    @Override
     public void shutdown() {
     }
 }

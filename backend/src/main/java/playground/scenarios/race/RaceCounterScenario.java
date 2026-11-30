@@ -50,7 +50,7 @@ public class RaceCounterScenario implements Scenario {
                         ParamSchema.intParam("threads", "Threads", 1, 64, 8),
                         ParamSchema.intParam("increments", "Increments per thread", 1, 10_000_000, 1_000_000),
                         ParamSchema.boolParam("injectDelay", "Widen race window (yield between read and write)", false),
-                        ParamSchema.intParam("sampleEvery", "Record every k-th increment", 1, 1_000_000, 1000)));
+                        ParamSchema.intParam("sampleEvery", "Record every k-th increment", 100, 1_000_000, 1000)));
     }
 
     /** Everything the worker threads share during one run. */
@@ -125,7 +125,9 @@ public class RaceCounterScenario implements Scenario {
                 "mode", shared.mode,
                 "expected", expected,
                 "actual", actual,
-                "lost", expected - actual,
+                // "expected" is refreshed every 1024 increments while running, so the live estimate can
+                // dip below zero for a moment; clamp it. The final value is exact.
+                "lost", isFinal ? expected - actual : Math.max(0, expected - actual),
                 "final", isFinal));
     }
 

@@ -144,8 +144,10 @@ final class DefaultTracedLock implements TracedLock {
         }
 
         // Bounded waiting: block for at most timeoutMs, then give up (a classic way to avoid deadlock:
-        // breaking the "hold and wait" condition by not waiting forever).
-        ThreadRef me = currentRef();
+        // breaking the "hold and wait" condition by not waiting forever). Registered as a TIMED waiter, so
+        // the deadlock detector knows this wait ends by itself.
+        Thread self = Thread.currentThread();
+        ThreadRef me = new ThreadRef(self.threadId(), self.getName(), true);
         addWaiter(me);
         sink.state(ThreadState.BLOCKED);
         boolean acquired;

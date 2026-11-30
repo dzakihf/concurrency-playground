@@ -29,6 +29,7 @@ export function RaceView({ run, version, className }: ScenarioViewProps) {
   const runId = run?.runId ?? null
   const threads = num(run?.params.threads)
   const increments = num(run?.params.increments)
+  const total = (threads ?? 0) * (increments ?? 0)
   const history = useRaceHistory((s) => s.entries)
   const record = useRaceHistory((s) => s.record)
   const clear = useRaceHistory((s) => s.clear)
@@ -74,7 +75,8 @@ export function RaceView({ run, version, className }: ScenarioViewProps) {
                     <div
                       className="h-full bg-primary transition-all"
                       style={{
-                        width: `${metric.expected > 0 ? Math.min(100, (metric.actual / metric.expected) * 100) : 0}%`,
+                        // progress = increments attempted so far / total increments of the run
+                        width: `${total > 0 ? Math.min(100, (metric.expected / total) * 100) : 0}%`,
                       }}
                     />
                   </div>

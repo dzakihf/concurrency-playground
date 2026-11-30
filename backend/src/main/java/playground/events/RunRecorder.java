@@ -76,6 +76,9 @@ final class RunRecorder implements EventSink {
     @Override
     public long emitAs(long threadId, String threadName, EventType type, String resource,
                        ThreadState state, Map<String, Object> data) {
+        // Memory guard: past MAX_EVENTS only the events that keep the run understandable are kept
+        // (run/thread lifecycle, metrics, deadlock reports, logs). Checking a volatile flag is cheap.
+        if (capped && isHighVolume(type, state)) return -1;
         SeqClock.Slot slot = SeqClock.mySlot();
         // 1. Announce "I am about to take a seq >= low" so the flusher will not overtake us (see SeqClock).
         slot.low = SeqClock.SEQ.get() + 1;
@@ -86,11 +89,30 @@ final class RunRecorder implements EventSink {
             // 3. Hand the event over with a lock-free enqueue.
             inbox.offer(new Event(seq, t, runId, threadId, threadName, type, resource, state, data));
             count.increment();
+            if ((seq & 1023) == 0 && !capped && count.sum() >= MAX_EVENTS) {
+                capped = true;
+                inbox.offer(new Event(SeqClock.SEQ.incrementAndGet(), System.nanoTime() - startNanos, runId,
+                        threadId, threadName, EventType.LOG, null, null, Map.of("level", "warn", "message",
+                        "event cap of " + MAX_EVENTS + " reached: lock/state/shared-variable events are no longer recorded for this run")));
+                count.increment();
+            }
             return seq;
         } finally {
             // 4. Done: the event is visible in the inbox, the flusher may now pass our seq.
             slot.low = SeqClock.IDLE;
         }
+    }
+
+    /** Upper bound of recorded events per run (about 300 MB of heap in the worst case). */
+    static final long MAX_EVENTS = 1_500_000;
+    private volatile boolean capped;
+
+    private static boolean isHighVolume(EventType type, ThreadState state) {
+        return switch (type) {
+            case RUN_START, RUN_END, THREAD_START, THREAD_END, METRIC, DEADLOCK_DETECTED, DEADLOCK_RECOVERED, LOG -> false;
+            case STATE -> state != ThreadState.TERMINATED;
+            default -> true;
+        };
     }
 
     @Override

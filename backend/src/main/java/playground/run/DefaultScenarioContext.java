@@ -97,7 +97,21 @@ public class DefaultScenarioContext implements ScenarioContext {
     @Override
     public void joinWorkers() throws InterruptedException {
         // Threads that were created but never started have nothing to join (join returns at once).
-        for (Thread t : workers) t.join();
+        // Once a stop was requested the wait is bounded (and keeps re-interrupting stragglers), so a
+        // worker that swallows interrupts cannot hang the controller; RunManager reports leftovers.
+        long deadline = System.nanoTime() + 2_000_000_000L;
+        for (Thread t : workers) {
+            while (t.isAlive()) {
+                if (!isStopping()) {
+                    t.join(100);
+                    continue;
+                }
+                long leftMs = (deadline - System.nanoTime()) / 1_000_000L;
+                if (leftMs <= 0) return;
+                t.join(Math.min(leftMs, 100));
+                if (t.isAlive()) t.interrupt();
+            }
+        }
     }
 
     // ---------------------------------------------------------------- time
@@ -184,5 +198,10 @@ public class DefaultScenarioContext implements ScenarioContext {
     @Override
     public Optional<RecoveryResult> takeRecoverySignal() {
         return Optional.ofNullable(recovery.remove(Thread.currentThread().threadId()));
+    }
+
+    @Override
+    public boolean recoveryPending(long threadId) {
+        return recovery.containsKey(threadId);
     }
 }

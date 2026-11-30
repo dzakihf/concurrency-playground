@@ -35,13 +35,17 @@ export class MarkerIndex {
   /** deadlock markers span all lanes */
   private deadlocks: Event[] = []
   private processed = 0
+  private lastSeq = -1
   private runId: string | null = null
   private firstSeq = -1
 
   sync(events: Event[]): void {
     const runId = events.length ? events[0].runId : null
     const firstSeq = events.length ? events[0].seq : -1
-    if (events.length < this.processed || runId !== this.runId || firstSeq !== this.firstSeq) {
+    // The store appends in seq order, but an out-of-order event is spliced into the middle; then the
+    // event at our last processed position changes and the index must be rebuilt.
+    const spliced = this.processed > 0 && events.length >= this.processed && events[this.processed - 1].seq !== this.lastSeq
+    if (spliced || events.length < this.processed || runId !== this.runId || firstSeq !== this.firstSeq) {
       this.byThread.clear()
       this.deadlocks = []
       this.processed = 0
@@ -58,6 +62,7 @@ export class MarkerIndex {
       }
     }
     this.processed = events.length
+    this.lastSeq = events.length ? events[events.length - 1].seq : -1
   }
 
   /** number of events processed so far */

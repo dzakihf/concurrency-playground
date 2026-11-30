@@ -13,7 +13,15 @@ import java.util.List;
  */
 public record LockInfo(String resource, long ownerId, String ownerName, int holdCount, List<ThreadRef> waiters) {
 
-    /** A thread identity. */
-    public record ThreadRef(long id, String name) {
+    /**
+     * A thread identity.
+     *
+     * @param timed true for a waiter in {@code tryLock(ms)}: it gives up by itself when the time is up, so it
+     *              can never be part of a deadlock and is not a wait-for-graph edge
+     */
+    public record ThreadRef(long id, String name, boolean timed) {
+        public ThreadRef(long id, String name) {
+            this(id, name, false);
+        }
     }
 }

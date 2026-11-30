@@ -52,6 +52,7 @@ final class DeadlockDetectorThread implements DeadlockDetector, Runnable {
 
     /** Polls to wait after any recovery before starting another one (the victim needs time to unwind). */
     static final int COOLDOWN_POLLS = 2;
+    static final int CROSS_CHECK_EVERY = 5;
     /** Time after which a cycle that is still there after recovery gets a warning and a second attempt. */
     static final long RETRY_AFTER_MS = 2000;
 
@@ -80,6 +81,8 @@ final class DeadlockDetectorThread implements DeadlockDetector, Runnable {
     private final Set<CycleKey> reported = new HashSet<>();
     /** Poll number of the last recovery action per confirmed cycle. */
     private final Map<CycleKey, Long> recoveredAt = new HashMap<>();
+    /** victim chosen for each recovered cycle */
+    private final Map<CycleKey, Long> recoveredVictim = new HashMap<>();
     private long lastRecoveryPoll = Long.MIN_VALUE / 2;
     /** Cross-check: mismatch seen in the previous poll, and mismatches already logged. */
     private String previousMismatch = "";
@@ -158,6 +161,17 @@ final class DeadlockDetectorThread implements DeadlockDetector, Runnable {
         // A cycle that disappeared is forgotten, so if it forms again later it is a new deadlock.
         reported.retainAll(confirmed.keySet());
         recoveredAt.keySet().retainAll(confirmed.keySet());
+        recoveredVictim.keySet().retainAll(confirmed.keySet());
+        // A victim that consumed its recovery signal has unwound (released its locks). If the same ring
+        // is there again, it re-formed between two polls: that is a NEW deadlock, not the old one.
+        recoveredVictim.entrySet().removeIf(e -> {
+            boolean unwound = poll > recoveredAt.getOrDefault(e.getKey(), poll) && !ctx.recoveryPending(e.getValue());
+            if (unwound) {
+                reported.remove(e.getKey());
+                recoveredAt.remove(e.getKey());
+            }
+            return unwound;
+        });
 
         // 3. Live graph for the UI (every poll, also without a deadlock).
         Set<Long> cycleIds = new LinkedHashSet<>();
@@ -175,8 +189,9 @@ final class DeadlockDetectorThread implements DeadlockDetector, Runnable {
             maybeRecover(e.getKey(), e.getValue());
         }
 
-        // 5. Second opinion from the JVM.
-        crossCheck(graph, cycles);
+        // 5. Second opinion from the JVM, once per ~5 polls: findDeadlockedThreads briefly pauses the
+        // whole JVM (a probe effect of its own), so we do not want it on every poll.
+        if (poll % CROSS_CHECK_EVERY == 0) crossCheck(graph, cycles);
     }
 
     private void reportDetected(DeadlockCycle cycle, WaitForGraph graph) {
@@ -203,6 +218,7 @@ final class DeadlockDetectorThread implements DeadlockDetector, Runnable {
         }
         Optional<RecoveryResult> r = policy.recover(cycle, ctx);
         recoveredAt.put(key, poll);
+        r.ifPresent(res -> recoveredVictim.put(key, res.victimId()));
         lastRecoveryPoll = poll;
         r.ifPresent(this::reportRecovered);
     }

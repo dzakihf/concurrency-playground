@@ -86,7 +86,7 @@ WebSocket `/ws/runs/{runId}`: server sends text frames `{"events": Event[]}` eve
 - **`wfg`** (deadlock detector, every poll ~200 ms, every run): `{kind:"wfg", nodes: WfgNode[], edges: WaitEdge[], cycle: threadId[]}`. Nodes = every thread that owns or waits for a traced lock. `cycle` is empty when there is no deadlock.
 - **`race`**: `{kind:"race", mode, expected, actual, lost, final}`; `final:true` once at the end, optional progress with `final:false`.
 - **`buffer`**: `{kind:"buffer", mode, capacity, slots: (itemId|null)[], produced, consumed, duplicates: itemId[], lost: itemId[], final}` after each buffer change (may be throttled to ≥ 20 ms apart) and once with `final:true`.
-- **`dining`**: `{kind:"dining", mode, n, philosophers: [{index, threadId, name, state: "THINKING"|"HUNGRY"|"EATING", eatCount}], forks: [{index, resource:"fork-i", holder: philosopherIndex|null}]}` after every change. Philosopher `i` (thread `philosopher-i`) uses left fork `fork-i` and right fork `fork-((i+1) mod n)`.
+- **`dining`**: `{kind:"dining", mode, n, philosophers: [{index, threadId, name, state: "THINKING"|"HUNGRY"|"EATING", eatCount}], forks: [{index, resource:"fork-i", holder: philosopherIndex|null}]}` after every change (throttled to ≥ 20 ms apart; the latest state is always flushed within ~50 ms). Philosopher `i` (thread `philosopher-i`) uses left fork `fork-i` and right fork `fork-((i+1) mod n)`.
 - **`rw`**: `{kind:"rw", mode, inside: [{threadId, name, role}], threads: [{threadId, name, role: "reader"|"writer", totalWaitMs, maxWaitMs, accesses, waiting}]}` after every enter/leave (may be throttled to ≥ 50 ms) and at the end.
 
 ## 4. Scenarios (ids, params — fixed)
@@ -100,7 +100,7 @@ Every scenario has a `mode` enum. Scenarios that loop until stopped have `durati
 | threads | int | 1..64 | 8 |
 | increments | int | 1..10000000 | 1000000 |
 | injectDelay | bool | | false (Thread.yield() between read and write to widen the race window) |
-| sampleEvery | int | 1..1000000 | 1000 (record SHARED_READ/WRITE or LOCK events for every k-th increment only) |
+| sampleEvery | int | 100..1000000 | 1000 (record SHARED_READ/WRITE or LOCK events for every k-th increment only) |
 
 Thread names `worker-0..n-1`; resources `counter` (shared int), `mutex`. Ends by itself.
 
@@ -145,10 +145,14 @@ Threads `philosopher-0..n-1`; locks `fork-0..n-1`; WAITER semaphore `waiter` (n-
 
 Threads `reader-i`, `writer-i`. Resource `db` (the critical section) plus whatever locks/semaphores the mode needs.
 
+### Memory bounds
+- A run records at most 1,500,000 events. Past that cap only `RUN_*`, `THREAD_*`, `STATE TERMINATED`, `METRIC`, `DEADLOCK_*` and `LOG` events are kept, and one `LOG {level:"warn"}` announces the cap.
+- The server keeps the last 20 runs; older finished runs are dropped from memory (`EventBus.dropRun`).
+
 ## 5. Recovery protocol (deadlock)
 1. The detector picks a victim and calls `ctx.signalRecovery(threadId, RecoveryResult)`, which stores the reason and interrupts the thread.
 2. The victim, blocked in `TracedLock.lock()`, gets `InterruptedException` while `ctx.isStopping()` is false.
-3. Scenario code then calls `ctx.takeRecoverySignal()` (optional, for a LOG), releases every traced lock it holds (`ctx.locks().releaseAllHeldByCurrentThread()` or its own finally blocks), sleeps a short back-off and retries.
+3. Scenario code then calls `ctx.takeRecoverySignal()` (it should: the detector treats the victim as unwound once the signal is consumed), releases every traced lock it holds (`ctx.locks().releaseAllHeldByCurrentThread()` or its own finally blocks), sleeps a short back-off and retries.
 4. The detector emits `DEADLOCK_RECOVERED` and does not report the same cycle again.
 
 ## 6. Fixtures

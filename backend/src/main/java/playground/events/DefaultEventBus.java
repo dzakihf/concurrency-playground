@@ -95,6 +95,13 @@ public final class DefaultEventBus implements EventBus {
     }
 
     @Override
+    public void dropRun(String runId) {
+        // Close the run first (no-op if already closed) so subscribers get onEnd, then free its log.
+        closeRun(runId);
+        runs.remove(runId);
+    }
+
+    @Override
     public void closeRun(String runId) {
         RunRecorder run = runs.get(runId);
         if (run == null || run.isClosed()) return;

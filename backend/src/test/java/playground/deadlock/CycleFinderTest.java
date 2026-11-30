@@ -156,4 +156,15 @@ class CycleFinderTest {
         assertEquals(1, cs.size());
         assertEquals(List.of(1L, 2L), cs.get(0).threadIds());
     }
+
+    @Test
+    void timedWaitersAreNotWaitForEdges() {
+        // t1 owns a and waits for b; t2 owns b and waits for a, but only in tryLock(ms): it gives up by itself
+        List<LockInfo> snap = List.of(
+                new LockInfo("a", 1, "t1", 1, List.of(new ThreadRef(2, "t2", true))),
+                new LockInfo("b", 2, "t2", 1, List.of(new ThreadRef(1, "t1"))));
+        WaitForGraph g = WaitForGraph.fromLocks(snap);
+        assertEquals(List.of(new WaitEdge(1, "t1", 2, "t2", "b")), g.edges());
+        assertTrue(CycleFinder.findCycles(g).isEmpty());
+    }
 }

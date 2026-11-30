@@ -61,13 +61,19 @@ public class DiningPhilosophersScenario implements Scenario {
     public void run(ScenarioContext ctx) throws InterruptedException {
         Table table = new Table(ctx);
         table.startAll();
-        table.publish();
+        table.publishNow();
         try {
-            ctx.awaitStop(ctx.intParam("durationSec") * 1000L);
+            // Wait for the duration in 50 ms steps, flushing a throttled-away snapshot each step so
+            // the UI always ends up with the latest state (e.g. the moment everybody got stuck).
+            long deadline = System.currentTimeMillis() + ctx.intParam("durationSec") * 1000L;
+            long left;
+            while ((left = deadline - System.currentTimeMillis()) > 0 && !ctx.awaitStop(Math.min(50, left))) {
+                table.flushIfDirty();
+            }
         } finally {
             ctx.requestStop();
             ctx.joinWorkers();
-            table.publish();
+            table.publishNow();
         }
     }
 
@@ -261,9 +267,33 @@ public class DiningPhilosophersScenario implements Scenario {
 
         // ------------------------------------------------------------------ metric
 
-        /** Emits METRIC "dining". The lock only covers snapshot building + emit, never a fork acquisition. */
+        /** Minimum gap between two "dining" metrics, so fast runs do not flood the event stream. */
+        private static final long MIN_GAP_NANOS = 20_000_000L;
+        private long lastEmitNanos;   // guarded by snapshotLock
+        private boolean dirty;        // guarded by snapshotLock: a change was not published yet
+
+        /** Publishes the table state, at most once per 20 ms; skipped changes are flushed by the controller. */
         void publish() {
             synchronized (snapshotLock) {
+                if (System.nanoTime() - lastEmitNanos < MIN_GAP_NANOS) {
+                    dirty = true;
+                    return;
+                }
+                publishNow();
+            }
+        }
+
+        void flushIfDirty() {
+            synchronized (snapshotLock) {
+                if (dirty) publishNow();
+            }
+        }
+
+        /** Emits METRIC "dining". The lock only covers snapshot building + emit, never a fork acquisition. */
+        void publishNow() {
+            synchronized (snapshotLock) {
+                dirty = false;
+                lastEmitNanos = System.nanoTime();
                 List<Map<String, Object>> ph = new ArrayList<>(n);
                 for (int i = 0; i < n; i++) {
                     Map<String, Object> p = new LinkedHashMap<>();

@@ -24,10 +24,13 @@ import java.util.Optional;
  * <p><b>Starvation.</b> A pure "least work" rule can pick the same thread again and again: having been
  * rolled back, it still has the least work, so it is also the victim of the next deadlock. Real systems
  * fix this by adding the number of rollbacks to the cost, so one thread can only be the victim a bounded
- * number of times. In our scenarios the victim's back-off usually lets it finish an action soon after,
- * its count grows, and another thread becomes the cheapest victim.
+ * number of times. We do exactly that: the cost is (times already chosen as victim, completed actions),
+ * so victims rotate instead of one thread being rolled back forever.
  */
 public final class KillVictimPolicy implements RecoveryPolicy {
+
+    /** How often each thread was already chosen (one policy instance per run). */
+    private final java.util.Map<Long, Integer> rollbacks = new java.util.HashMap<>();
 
     @Override
     public RecoveryMode mode() {
@@ -38,17 +41,22 @@ public final class KillVictimPolicy implements RecoveryPolicy {
     public Optional<RecoveryResult> recover(DeadlockCycle cycle, ScenarioContext ctx) {
         if (cycle.threadIds().isEmpty()) return Optional.empty();
         int best = -1;
+        int bestRollbacks = Integer.MAX_VALUE;
         long bestActions = Long.MAX_VALUE;
         for (int i = 0; i < cycle.threadIds().size(); i++) {
             long id = cycle.threadIds().get(i);
+            int rb = rollbacks.getOrDefault(id, 0);
             long actions = ctx.completedActions(id);
-            if (best < 0 || actions < bestActions
-                    || (actions == bestActions && id > cycle.threadIds().get(best))) {
+            if (best < 0 || rb < bestRollbacks
+                    || (rb == bestRollbacks && (actions < bestActions
+                        || (actions == bestActions && id > cycle.threadIds().get(best))))) {
                 best = i;
+                bestRollbacks = rb;
                 bestActions = actions;
             }
         }
         long victim = cycle.threadIds().get(best);
+        rollbacks.merge(victim, 1, Integer::sum);
         // edges[i] starts at threadIds[i], so its fromName is the victim's name.
         WaitEdge out = cycle.edges().get(best);
         RecoveryResult result = new RecoveryResult(victim, out.fromName(), RecoveryMode.KILL_VICTIM, null);

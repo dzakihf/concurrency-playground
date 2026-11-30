@@ -137,4 +137,9 @@ public class StubScenarioContext implements ScenarioContext {
     @Override public Optional<RecoveryResult> takeRecoverySignal() {
         return Optional.ofNullable(recovery.remove(Thread.currentThread().threadId()));
     }
+
+    @Override
+    public boolean recoveryPending(long threadId) {
+        return recovery.containsKey(threadId);
+    }
 }

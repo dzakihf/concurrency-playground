@@ -23,10 +23,13 @@ import java.util.Optional;
  * name; per the recovery protocol it releases the locks it holds (its rollback) and requests them again
  * after a short back-off. The waiting thread A then acquires {@code r} and the cycle is broken.
  *
- * <p>Starvation applies here too: if the same owner is always the cheapest it is always preempted; see
- * {@link KillVictimPolicy} for the usual fix (count rollbacks in the cost).
+ * <p>Starvation applies here too: if the same owner is always the cheapest it is always preempted, so,
+ * like {@link KillVictimPolicy}, the number of earlier preemptions comes first in the cost.
  */
 public final class PreemptPolicy implements RecoveryPolicy {
+
+    /** How often each owner was already preempted (one policy instance per run); part of the cost. */
+    private final java.util.Map<Long, Integer> rollbacks = new java.util.HashMap<>();
 
     @Override
     public RecoveryMode mode() {
@@ -36,16 +39,21 @@ public final class PreemptPolicy implements RecoveryPolicy {
     @Override
     public Optional<RecoveryResult> recover(DeadlockCycle cycle, ScenarioContext ctx) {
         WaitEdge chosen = null;
+        int chosenRollbacks = Integer.MAX_VALUE;
         long chosenActions = Long.MAX_VALUE;
         for (WaitEdge e : cycle.edges()) {
+            int rb = rollbacks.getOrDefault(e.to(), 0);
             long actions = ctx.completedActions(e.to());
-            if (chosen == null || actions < chosenActions
-                    || (actions == chosenActions && e.to() > chosen.to())) {
+            if (chosen == null || rb < chosenRollbacks
+                    || (rb == chosenRollbacks && (actions < chosenActions
+                        || (actions == chosenActions && e.to() > chosen.to())))) {
                 chosen = e;
+                chosenRollbacks = rb;
                 chosenActions = actions;
             }
         }
         if (chosen == null) return Optional.empty();
+        rollbacks.merge(chosen.to(), 1, Integer::sum);
         RecoveryResult result = new RecoveryResult(chosen.to(), chosen.toName(), RecoveryMode.PREEMPT, chosen.resource());
         ctx.signalRecovery(chosen.to(), result);
         return Optional.of(result);

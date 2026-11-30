@@ -66,7 +66,9 @@ public final class WaitForGraph {
             if (owned) nodes.putIfAbsent(li.ownerId(), li.ownerName());
             for (LockInfo.ThreadRef w : li.waiters()) {
                 nodes.putIfAbsent(w.id(), w.name());
-                if (owned) {
+                // A timed waiter (tryLock with a timeout) gives up by itself, so it cannot be deadlocked:
+                // it is not a wait-for edge (TRY_LOCK mode would otherwise show false cycles).
+                if (owned && !w.timed()) {
                     edges.add(new WaitEdge(w.id(), w.name(), li.ownerId(), li.ownerName(), li.resource()));
                 }
             }

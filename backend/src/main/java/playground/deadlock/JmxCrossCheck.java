@@ -42,8 +42,14 @@ final class JmxCrossCheck {
         // findDeadlockedThreads also covers j.u.c locks; the monitor-only variant is the fallback.
         long[] ids = synchronizers ? mx.findDeadlockedThreads() : mx.findMonitorDeadlockedThreads();
         if (ids == null) return out;
-        for (long id : ids) {
-            if (relevant.contains(id)) out.add(id);
+        // A thread in a TIMED wait (e.g. tryLock(20 ms) in TRY_LOCK mode) will give up by itself, so it is
+        // not deadlocked even if the JVM's cycle search includes it.
+        java.lang.management.ThreadInfo[] infos = mx.getThreadInfo(ids);
+        for (int i = 0; i < ids.length; i++) {
+            if (!relevant.contains(ids[i])) continue;
+            java.lang.management.ThreadInfo ti = infos[i];
+            if (ti != null && ti.getThreadState() == Thread.State.TIMED_WAITING) continue;
+            out.add(ids[i]);
         }
         return out;
     }

@@ -89,4 +89,13 @@ public interface ScenarioContext {
 
     /** Called by the interrupted thread to learn why it was interrupted (consumes the signal). */
     Optional<RecoveryResult> takeRecoverySignal();
+
+    /**
+     * True while a recovery signal for that thread has not been consumed with {@link #takeRecoverySignal()}.
+     * The deadlock detector uses it to know when a victim has unwound, so a cycle that forms again
+     * right afterwards is reported (and recovered) as a new deadlock.
+     */
+    default boolean recoveryPending(long threadId) {
+        return false;
+    }
 }

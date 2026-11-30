@@ -2,61 +2,282 @@
   {
     "id": "race-counter",
     "name": "Race Counter",
-    "description": "N threads increment one shared int K times. UNSAFE shows lost updates; MUTEX and ATOMIC are exact.",
-    "chapters": ["Bab 4", "Bab 6"],
+    "description": "Many threads increment one shared counter. Without protection updates are lost; a mutex or an atomic variable keeps the result exact.",
+    "chapters": [
+      "Bab 4",
+      "Bab 6"
+    ],
     "params": [
-      { "name": "mode", "type": "enum", "options": ["UNSAFE", "MUTEX", "ATOMIC"], "default": "UNSAFE", "label": "Mode" },
-      { "name": "threads", "type": "int", "min": 1, "max": 64, "default": 8, "label": "Threads" },
-      { "name": "increments", "type": "int", "min": 1, "max": 10000000, "default": 1000000, "label": "Increments per thread" },
-      { "name": "injectDelay", "type": "bool", "default": false, "label": "Inject delay between read and write" },
-      { "name": "sampleEvery", "type": "int", "min": 1, "max": 1000000, "default": 1000, "label": "Record every k-th increment" }
+      {
+        "name": "mode",
+        "type": "enum",
+        "options": [
+          "UNSAFE",
+          "MUTEX",
+          "ATOMIC"
+        ],
+        "default": "UNSAFE",
+        "label": "Mode"
+      },
+      {
+        "name": "threads",
+        "type": "int",
+        "min": 1,
+        "max": 64,
+        "default": 8,
+        "label": "Threads"
+      },
+      {
+        "name": "increments",
+        "type": "int",
+        "min": 1,
+        "max": 10000000,
+        "default": 1000000,
+        "label": "Increments per thread"
+      },
+      {
+        "name": "injectDelay",
+        "type": "bool",
+        "default": false,
+        "label": "Widen race window (yield between read and write)"
+      },
+      {
+        "name": "sampleEvery",
+        "type": "int",
+        "min": 100,
+        "max": 1000000,
+        "default": 1000,
+        "label": "Record every k-th increment"
+      }
     ]
   },
   {
     "id": "producer-consumer",
     "name": "Producer-Consumer",
-    "description": "Producers and consumers share a bounded buffer. Compare unsynchronized, busy-wait, semaphore and monitor versions.",
-    "chapters": ["Bab 6"],
+    "description": "Producers and consumers share a bounded buffer. Without synchronization items are lost or consumed twice; semaphores or a monitor make it correct.",
+    "chapters": [
+      "Bab 6"
+    ],
     "params": [
-      { "name": "mode", "type": "enum", "options": ["UNSAFE", "BUSY_WAIT", "SEMAPHORE", "MONITOR"], "default": "SEMAPHORE", "label": "Mode" },
-      { "name": "producers", "type": "int", "min": 1, "max": 8, "default": 2, "label": "Producers" },
-      { "name": "consumers", "type": "int", "min": 1, "max": 8, "default": 2, "label": "Consumers" },
-      { "name": "bufferSize", "type": "int", "min": 1, "max": 16, "default": 5, "label": "Buffer size" },
-      { "name": "itemsPerProducer", "type": "int", "min": 1, "max": 1000, "default": 30, "label": "Items per producer" },
-      { "name": "produceMs", "type": "int", "min": 0, "max": 2000, "default": 100, "label": "Produce time (ms)" },
-      { "name": "consumeMs", "type": "int", "min": 0, "max": 2000, "default": 150, "label": "Consume time (ms)" },
-      { "name": "durationSec", "type": "int", "min": 5, "max": 600, "default": 60, "label": "Max duration (s)" }
+      {
+        "name": "mode",
+        "type": "enum",
+        "options": [
+          "UNSAFE",
+          "BUSY_WAIT",
+          "SEMAPHORE",
+          "MONITOR"
+        ],
+        "default": "SEMAPHORE",
+        "label": "Mode"
+      },
+      {
+        "name": "producers",
+        "type": "int",
+        "min": 1,
+        "max": 8,
+        "default": 2,
+        "label": "Producers"
+      },
+      {
+        "name": "consumers",
+        "type": "int",
+        "min": 1,
+        "max": 8,
+        "default": 2,
+        "label": "Consumers"
+      },
+      {
+        "name": "bufferSize",
+        "type": "int",
+        "min": 1,
+        "max": 16,
+        "default": 5,
+        "label": "Buffer size"
+      },
+      {
+        "name": "itemsPerProducer",
+        "type": "int",
+        "min": 1,
+        "max": 1000,
+        "default": 30,
+        "label": "Items per producer"
+      },
+      {
+        "name": "produceMs",
+        "type": "int",
+        "min": 0,
+        "max": 2000,
+        "default": 100,
+        "label": "Produce time (ms)"
+      },
+      {
+        "name": "consumeMs",
+        "type": "int",
+        "min": 0,
+        "max": 2000,
+        "default": 150,
+        "label": "Consume time (ms)"
+      },
+      {
+        "name": "durationSec",
+        "type": "int",
+        "min": 5,
+        "max": 600,
+        "default": 60,
+        "label": "Duration (s)"
+      }
     ]
   },
   {
     "id": "dining-philosophers",
     "name": "Dining Philosophers",
-    "description": "Philosophers share forks. NAIVE deadlocks; ORDERED, WAITER and TRY_LOCK avoid it. Recovery policies break deadlocks at runtime.",
-    "chapters": ["Bab 6", "Bab 7"],
+    "description": "N philosophers share N forks. Compare a naive strategy that deadlocks with resource ordering, a waiter semaphore and tryLock back-off, and watch deadlock recovery.",
+    "chapters": [
+      "Bab 6",
+      "Bab 7"
+    ],
     "params": [
-      { "name": "mode", "type": "enum", "options": ["NAIVE", "ORDERED", "WAITER", "TRY_LOCK"], "default": "NAIVE", "label": "Mode" },
-      { "name": "recovery", "type": "enum", "options": ["NONE", "KILL_VICTIM", "PREEMPT"], "default": "NONE", "label": "Deadlock recovery" },
-      { "name": "philosophers", "type": "int", "min": 2, "max": 10, "default": 5, "label": "Philosophers" },
-      { "name": "thinkMs", "type": "int", "min": 0, "max": 2000, "default": 100, "label": "Think time (ms)" },
-      { "name": "eatMs", "type": "int", "min": 0, "max": 2000, "default": 100, "label": "Eat time (ms)" },
-      { "name": "forkDelayMs", "type": "int", "min": 0, "max": 2000, "default": 50, "label": "Delay between forks (ms)" },
-      { "name": "durationSec", "type": "int", "min": 5, "max": 600, "default": 60, "label": "Duration (s)" }
+      {
+        "name": "mode",
+        "type": "enum",
+        "options": [
+          "NAIVE",
+          "ORDERED",
+          "WAITER",
+          "TRY_LOCK"
+        ],
+        "default": "NAIVE",
+        "label": "Mode"
+      },
+      {
+        "name": "recovery",
+        "type": "enum",
+        "options": [
+          "NONE",
+          "KILL_VICTIM",
+          "PREEMPT"
+        ],
+        "default": "NONE",
+        "label": "Deadlock recovery"
+      },
+      {
+        "name": "philosophers",
+        "type": "int",
+        "min": 2,
+        "max": 10,
+        "default": 5,
+        "label": "Philosophers"
+      },
+      {
+        "name": "thinkMs",
+        "type": "int",
+        "min": 0,
+        "max": 2000,
+        "default": 100,
+        "label": "Think time (ms)"
+      },
+      {
+        "name": "eatMs",
+        "type": "int",
+        "min": 0,
+        "max": 2000,
+        "default": 100,
+        "label": "Eat time (ms)"
+      },
+      {
+        "name": "forkDelayMs",
+        "type": "int",
+        "min": 0,
+        "max": 2000,
+        "default": 50,
+        "label": "Delay between forks (ms)"
+      },
+      {
+        "name": "durationSec",
+        "type": "int",
+        "min": 5,
+        "max": 600,
+        "default": 60,
+        "label": "Duration (s)"
+      }
     ]
   },
   {
     "id": "readers-writers",
     "name": "Readers-Writers",
-    "description": "Readers share a database, writers need it exclusively. Each policy trades starvation of readers or writers against fairness.",
-    "chapters": ["Bab 6"],
+    "description": "Readers share a database, writers need it exclusively. Compare reader preference (writers starve), writer preference (readers starve) and a fair lock.",
+    "chapters": [
+      "Bab 6"
+    ],
     "params": [
-      { "name": "mode", "type": "enum", "options": ["READER_PREFERENCE", "WRITER_PREFERENCE", "FAIR"], "default": "READER_PREFERENCE", "label": "Mode" },
-      { "name": "readers", "type": "int", "min": 1, "max": 10, "default": 5, "label": "Readers" },
-      { "name": "writers", "type": "int", "min": 1, "max": 5, "default": 2, "label": "Writers" },
-      { "name": "readMs", "type": "int", "min": 0, "max": 2000, "default": 300, "label": "Read time (ms)" },
-      { "name": "writeMs", "type": "int", "min": 0, "max": 2000, "default": 200, "label": "Write time (ms)" },
-      { "name": "readerThinkMs", "type": "int", "min": 0, "max": 2000, "default": 50, "label": "Reader think time (ms)" },
-      { "name": "writerThinkMs", "type": "int", "min": 0, "max": 2000, "default": 200, "label": "Writer think time (ms)" },
-      { "name": "durationSec", "type": "int", "min": 5, "max": 600, "default": 30, "label": "Duration (s)" }
+      {
+        "name": "mode",
+        "type": "enum",
+        "options": [
+          "READER_PREFERENCE",
+          "WRITER_PREFERENCE",
+          "FAIR"
+        ],
+        "default": "READER_PREFERENCE",
+        "label": "Mode"
+      },
+      {
+        "name": "readers",
+        "type": "int",
+        "min": 1,
+        "max": 10,
+        "default": 5,
+        "label": "Readers"
+      },
+      {
+        "name": "writers",
+        "type": "int",
+        "min": 1,
+        "max": 5,
+        "default": 2,
+        "label": "Writers"
+      },
+      {
+        "name": "readMs",
+        "type": "int",
+        "min": 0,
+        "max": 2000,
+        "default": 300,
+        "label": "Read time (ms)"
+      },
+      {
+        "name": "writeMs",
+        "type": "int",
+        "min": 0,
+        "max": 2000,
+        "default": 200,
+        "label": "Write time (ms)"
+      },
+      {
+        "name": "readerThinkMs",
+        "type": "int",
+        "min": 0,
+        "max": 2000,
+        "default": 50,
+        "label": "Reader think time (ms)"
+      },
+      {
+        "name": "writerThinkMs",
+        "type": "int",
+        "min": 0,
+        "max": 2000,
+        "default": 200,
+        "label": "Writer think time (ms)"
+      },
+      {
+        "name": "durationSec",
+        "type": "int",
+        "min": 5,
+        "max": 600,
+        "default": 30,
+        "label": "Duration (s)"
+      }
     ]
   }
 ]

@@ -44,6 +44,13 @@ public interface EventBus {
      */
     void closeRun(String runId);
 
+    /**
+     * Forgets a finished run and frees its event log (the RunManager calls this when it evicts old runs,
+     * so memory stays bounded). Later subscribe() calls for this id fail as for an unknown run.
+     */
+    default void dropRun(String runId) {
+    }
+
     /** Stops the flusher thread. Used on server shutdown and in tests. */
     void shutdown();
 }
