@@ -59,7 +59,7 @@ Fixtures are generated deterministically: `cd frontend && npx tsx fixtures/gener
 ## Tests
 
 ```bash
-cd backend  && ./gradlew test          # 119 JUnit tests (event bus, primitives, detector, scenarios, REST/WS)
+cd backend  && ./gradlew test          # 123 JUnit tests (event bus, primitives, detector, scenarios, REST/WS)
 cd frontend && npm test                # vitest: store, components, fixture validator
 cd frontend && npm run typecheck && npm run build
 ```
@@ -143,4 +143,4 @@ docs/      konsep.md (concepts, in Indonesian)
 | ![Dining philosophers with deadlock recovery](docs/screenshots/dining.png) | ![Readers-writers starvation](docs/screenshots/readers-writers.png) |
 | ![Race counter](docs/screenshots/race.png) | ![Banker's algorithm](docs/screenshots/bankers.png) |
 
-_(Screenshots are captured from fixture and live runs; regenerate them after UI changes.)_
+_(Captured from live runs; regenerate them after UI changes.)_

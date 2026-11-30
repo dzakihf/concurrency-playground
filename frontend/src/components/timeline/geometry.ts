@@ -40,6 +40,13 @@ export function fitView(lastT: number): View {
   return { t0: 0, t1: end * 1.02 }
 }
 
+/** Default window of a live run: the last 5 s (or the whole run while it is younger). */
+export const LIVE_SPAN_NS = 5_000_000_000
+
+export function liveView(nowT: number): View {
+  return followView({ t0: 0, t1: LIVE_SPAN_NS }, nowT)
+}
+
 /** Keep the span but put the right edge (with small padding) at nowT. */
 export function followView(view: View, nowT: number): View {
   const span = view.t1 - view.t0

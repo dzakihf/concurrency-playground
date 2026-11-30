@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import {
-  fitView, followView, formatTime, panBy, tToX, zoomAround, type View,
+  fitView, followView, formatTime, liveView, panBy, tToX, zoomAround, type View,
 } from './geometry'
 import { hitMarker, hitSegment, laneAt, type Hit } from './hit'
 import { forEachSegment, visibleRange } from './intervals'
@@ -86,7 +86,8 @@ export function Timeline(props: TimelineProps) {
     indexRef.current.sync(p.events)
 
     let view = viewRef.current
-    if (!view) view = fitView(p.nowT)
+    // first frame of a run: live runs show a 5 s window that follows the live edge, others fit all
+    if (!view) view = followRef.current ? liveView(p.nowT) : fitView(p.nowT)
     if (followRef.current) view = followView(view, p.nowT)
     viewRef.current = view
 
