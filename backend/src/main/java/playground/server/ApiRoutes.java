@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class ApiRoutes implements RouteRegistrar {
 
     /** Replay can be large: split it into frames of at most this many events. */
-    private static final int MAX_EVENTS_PER_FRAME = 500;
+    private static final int MAX_EVENTS_PER_FRAME = 5000;
 
     private RunManager runs;
     private AppServices services;
