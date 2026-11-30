@@ -1,6 +1,5 @@
 /**
- * REST client. STUB created by the lead; D1 owns and implements this file (keep the signatures).
- * All functions throw an Error with the server's {error} message on non-2xx.
+ * REST client. All functions throw an Error with the server's {error} message on non-2xx.
  */
 import type { BankersRequest, BankersResponse, ParamValue, ScenarioInfo, StartRunResponse } from '@/contract'
 
@@ -11,7 +10,8 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const text = await res.text()
-  const json = text ? JSON.parse(text) : undefined
+  let json: { error?: string } | undefined
+  try { json = text ? JSON.parse(text) : undefined } catch { json = undefined }
   if (!res.ok) throw new Error(json?.error ?? `${res.status} ${res.statusText}`)
   return json as T
 }
