@@ -12,6 +12,7 @@ import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@SuppressWarnings("try")
 class DiningPhilosophersScenarioTest {
 
     /** A running scenario with direct access to the context. */

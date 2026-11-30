@@ -203,8 +203,14 @@ class RunManagerTest {
         t.interrupt();
         t.join(2000);
         assertFalse(t.isAlive());
-        List<Event> h = bus.history(ctx.runId());
-        List<ThreadState> states = h.stream().filter(e -> e.type() == EventType.STATE).map(Event::state).toList();
+        // The real EventBus flushes asynchronously (~50 ms), so wait until the history caught up.
+        List<ThreadState> states = List.of();
+        long deadline = System.currentTimeMillis() + 2000;
+        while (System.currentTimeMillis() < deadline) {
+            states = bus.history(ctx.runId()).stream().filter(e -> e.type() == EventType.STATE).map(Event::state).toList();
+            if (states.size() >= 4) break;
+            Thread.sleep(20);
+        }
         assertEquals(List.of(ThreadState.RUNNING, ThreadState.SLEEPING, ThreadState.RUNNING, ThreadState.TERMINATED), states);
     }
 

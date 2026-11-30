@@ -38,12 +38,12 @@ describe('App', () => {
 
   it("switches to the Banker's route on hash change", () => {
     renderApp()
-    expect(screen.queryByText(/Banker's algorithm page/)).toBeNull()
+    expect(screen.queryByText(/Banker's algorithm \(deadlock avoidance\)/)).toBeNull()
     act(() => {
       window.location.hash = '#/bankers'
       window.dispatchEvent(new HashChangeEvent('hashchange'))
     })
-    expect(screen.getByText(/Banker's algorithm page/)).toBeTruthy()
+    expect(screen.getByText(/Banker's algorithm \(deadlock avoidance\)/)).toBeTruthy()
     expect(screen.queryByTestId('event-log')).toBeNull()
   })
 })
