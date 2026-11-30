@@ -1,0 +1,12 @@
+# Gradle / Java
+.gradle/
+build/
+*.class
+# Node
+node_modules/
+dist/
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
