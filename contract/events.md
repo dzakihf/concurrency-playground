@@ -32,7 +32,7 @@ Within a WebSocket subscription each event is delivered exactly once and batches
 
 ### Sequences emitted by traced primitives
 - `TracedLock.lock()`: `LOCK_REQUEST` → [`STATE BLOCKED`] → `LOCK_ACQUIRED` → [`STATE RUNNING`]. If interrupted while blocked: [`STATE RUNNING`] and no `LOCK_ACQUIRED`. `unlock()`: `LOCK_RELEASED`.
-- `TracedLock.tryLock(ms)`: `LOCK_REQUEST` → `LOCK_ACQUIRED` or `LOG {level:"info", message:"tryLock timeout"}` (resource = lock).
+- `TracedLock.tryLock(ms)`: `LOCK_REQUEST` → [`STATE BLOCKED`, only when `ms > 0` and it has to wait] → `LOCK_ACQUIRED` or `LOG {level:"info", message:"tryLock timeout"}` (resource = lock) → [`STATE RUNNING`, if BLOCKED was emitted].
 - `TracedCondition.await()`: `COND_WAIT` → `LOCK_RELEASED(lock)` → `STATE WAITING` → … → `COND_WAKE` → `LOCK_ACQUIRED(lock)` → `STATE RUNNING`. `signal/signalAll`: `COND_SIGNAL`.
 - `TracedSemaphore.acquire()`: `SEM_WAIT` → [`STATE BLOCKED`] → `SEM_ACQUIRED` → [`STATE RUNNING`]. `release()`: `SEM_RELEASE`.
 - `TracedSharedInt.read()/write(v)`: `SHARED_READ` / `SHARED_WRITE`.

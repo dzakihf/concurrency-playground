@@ -209,7 +209,12 @@ export function Timeline(props: TimelineProps) {
     schedule()
   }, [height, schedule])
 
-  useEffect(() => () => { if (rafRef.current) cancelAnimationFrame(rafRef.current) }, [])
+  // Reset the handle too: React StrictMode unmounts/remounts once in dev, and a stale non-zero
+  // handle would make schedule() believe a frame is still pending, so nothing would ever draw.
+  useEffect(() => () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current)
+    rafRef.current = 0
+  }, [])
 
   // ------------------------------------------------------------ interaction
 
