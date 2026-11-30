@@ -250,6 +250,8 @@ Pada `NAIVE` (dan mode lain yang berpotensi deadlock), deadlock yang **terdeteks
 | `KILL_VICTIM` | Memilih satu thread korban, membatalkan pekerjaannya, dan semua lock-nya dilepas | Pekerjaan korban hilang atau diulang |
 | `PREEMPT` | Mengambil paksa (*preempt*) resource dari korban, lalu korban mencoba lagi | Mirip *rollback* ringan |
 
+Catatan implementasi: `ReentrantLock` hanya bisa dilepas oleh pemiliknya, jadi `PREEMPT` diwujudkan dengan meng-*interrupt* pemilik lock yang dipilih; pemilik itu lalu melepas lock yang dipegangnya (*rollback*) dan memintanya lagi. Bedanya dengan `KILL_VICTIM` ada pada cara memilih korban: `KILL_VICTIM` memilih thread dengan aksi selesai paling sedikit, `PREEMPT` memilih satu resource di siklus (yang pemiliknya paling sedikit bekerja).
+
 Setelah pemulihan, event `DEADLOCK_RECOVERED` dikirim dan run berlanjut. Detail teori ada di [bagian 7.5](#75-deteksi-dan-pemulihan).
 
 ---
@@ -376,7 +378,7 @@ Semua proses selesai, jadi sistem **aman** dengan **safe sequence** `<P1, P3, P4
 
 ### 7.5 Deteksi dan pemulihan
 
-**Deteksi.** Untuk resource satu-instance, cukup cari **siklus** di wait-for graph. Backend memeriksa graph kira-kira setiap **200 ms**; jika ada siklus, event `DEADLOCK_DETECTED` dikirim dan UI mewarnai siklus merah. Deteksi dibandingkan dengan `ThreadMXBean.findDeadlockedThreads()` JVM sebagai pemeriksaan silang. Untuk resource multi-instance diperlukan algoritma mirip Banker (tanpa `Max`).
+**Deteksi.** Untuk resource satu-instance, cukup cari **siklus** di wait-for graph. Backend memeriksa graph kira-kira setiap **200 ms**; jika siklus yang sama terlihat pada **dua polling berturut-turut**, event `DEADLOCK_DETECTED` dikirim dan UI mewarnai siklus merah. Konfirmasi dua kali ini perlu karena *snapshot* tiap lock tidak diambil secara atomik bersamaan, sehingga satu kali pengamatan saja bisa menghasilkan *false positive* sesaat. Deteksi dibandingkan dengan `ThreadMXBean.findDeadlockedThreads()` JVM sebagai pemeriksaan silang. Untuk resource multi-instance diperlukan algoritma mirip Banker (tanpa `Max`).
 
 Kompromi: pemeriksaan sering = overhead lebih besar tetapi deadlock cepat ketahuan; jarang = murah tetapi deadlock bertahan lebih lama.
 
