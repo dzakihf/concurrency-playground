@@ -185,6 +185,13 @@ export function Timeline(props: TimelineProps) {
     if (!rafRef.current) rafRef.current = requestAnimationFrame(draw)
   }, [draw])
 
+  // when a run stops being live, show the whole run instead of the last live window
+  const wasLiveRef = useRef(live)
+  useEffect(() => {
+    if (wasLiveRef.current && !live) viewRef.current = fitView(propsRef.current.nowT)
+    wasLiveRef.current = live
+  }, [live])
+
   // redraw whenever the store signals new data or lane count / follow state changes
   useEffect(() => { schedule() }, [props.version, props.nowT, props.threads.length, props.highlightThreadIds, follow, live, schedule])
 
