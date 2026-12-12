@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * stub ScenarioContext. Emits RUN_START / RUN_END like the RunManager does.
  *
  * <pre>
- *   var r = ScenarioHarness.run(new RaceCounterScenario(), Map.of("mode", "MUTEX"), 20_000);
+ *   var r = ScenarioHarness.run(new DiningPhilosophersScenario(), Map.of("mode", "ORDERED"), 20_000);
  *   assertEquals(0, r.lastMetric("race").get("lost"));
  * </pre>
  */

@@ -33,6 +33,13 @@ public class DiningPhilosophersScenario implements Scenario {
 
     public static final String ID = "dining-philosophers";
 
+    /**
+     * Lowest think/eat time. With 0 ms the philosophers never sleep and the run burns a whole CPU core
+     * (and floods the event log); 10 ms keeps a 10-philosopher run at the fastest speed (x0.1) near 10%
+     * of one core.
+     */
+    static final int MIN_DELAY_MS = 10;
+
     private static final ScenarioInfo INFO = new ScenarioInfo(
             ID,
             "Dining Philosophers",
@@ -43,8 +50,8 @@ public class DiningPhilosophersScenario implements Scenario {
                     ParamSchema.enumParam("mode", "Mode", List.of("NAIVE", "ORDERED", "WAITER", "TRY_LOCK"), "NAIVE"),
                     ParamSchema.recoveryParam(),
                     ParamSchema.intParam("philosophers", "Philosophers", 2, 10, 5),
-                    ParamSchema.intParam("thinkMs", "Think time (ms)", 0, 2000, 100),
-                    ParamSchema.intParam("eatMs", "Eat time (ms)", 0, 2000, 100),
+                    ParamSchema.intParam("thinkMs", "Think time (ms)", MIN_DELAY_MS, 2000, 100),
+                    ParamSchema.intParam("eatMs", "Eat time (ms)", MIN_DELAY_MS, 2000, 100),
                     ParamSchema.intParam("forkDelayMs", "Delay between forks (ms)", 0, 2000, 50),
                     ParamSchema.durationParam(60)));
 

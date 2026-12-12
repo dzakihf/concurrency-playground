@@ -23,10 +23,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const EVENT_KEYS = ['seq', 't', 'runId', 'threadId', 'threadName', 'type', 'resource', 'state', 'data'].sort()
 const NON_LANE_TYPES = new Set(['RUN_START', 'RUN_END', 'METRIC', 'DEADLOCK_DETECTED', 'DEADLOCK_RECOVERED'])
 const METRIC_FIELDS: Record<string, string[]> = {
-  race: ['mode', 'expected', 'actual', 'lost', 'final'],
-  buffer: ['mode', 'capacity', 'slots', 'produced', 'consumed', 'duplicates', 'lost', 'final'],
   dining: ['mode', 'n', 'philosophers', 'forks'],
-  rw: ['mode', 'inside', 'threads'],
   wfg: ['nodes', 'edges', 'cycle'],
 }
 
@@ -189,10 +186,8 @@ function validateParams(f: FixtureFile, schema: ScenarioInfo): string[] {
 }
 
 describe('scenarios.json', () => {
-  it('lists the four scenarios with the contract shape', () => {
-    expect(scenarios.map((s) => s.id).sort()).toEqual(
-      ['dining-philosophers', 'producer-consumer', 'race-counter', 'readers-writers'].sort(),
-    )
+  it('lists the dining-philosophers scenario with the contract shape', () => {
+    expect(scenarios.map((s) => s.id)).toEqual(['dining-philosophers'])
     for (const s of scenarios) {
       expect(typeof s.name).toBe('string')
       expect(typeof s.description).toBe('string')
@@ -217,12 +212,8 @@ describe('scenarios.json', () => {
 describe('fixture files', () => {
   it('exist for every planned name', () => {
     const expected = [
-      'race-unsafe', 'race-mutex', 'race-atomic',
-      'prodcons-unsafe', 'prodcons-busy_wait', 'prodcons-semaphore', 'prodcons-monitor',
       'dining-naive-none', 'dining-naive-kill_victim', 'dining-naive-preempt',
       'dining-ordered', 'dining-waiter', 'dining-try_lock',
-      'rw-reader_preference', 'rw-writer_preference', 'rw-fair',
-      'timeline-stress',
     ]
     expect(fixtureNames).toEqual(expect.arrayContaining(expected))
     expect(fixtureNames.length).toBe(expected.length)
@@ -253,35 +244,6 @@ const metricsOf = (f: FixtureFile, kind: string): Record<string, unknown>[] =>
 const typesOf = (f: FixtureFile): Set<string> => new Set(f.events.map((e) => e.type))
 
 describe('scenario expectations', () => {
-  it('race-unsafe loses updates; race-mutex and race-atomic are exact', () => {
-    const u = metricsOf(load('race-unsafe'), 'race').at(-1) as { actual: number; expected: number; lost: number }
-    expect(u.actual).toBeLessThan(u.expected)
-    expect(u.lost).toBe(u.expected - u.actual)
-    for (const n of ['race-mutex', 'race-atomic']) {
-      const m = metricsOf(load(n), 'race').at(-1) as { actual: number; expected: number; lost: number; final: boolean }
-      expect(m.final).toBe(true)
-      expect(m.lost).toBe(0)
-      expect(m.actual).toBe(m.expected)
-    }
-  })
-
-  it('prodcons-unsafe shows lost or duplicate items; the safe modes never do', () => {
-    const u = metricsOf(load('prodcons-unsafe'), 'buffer').at(-1) as { duplicates: number[]; lost: number[] }
-    expect(u.duplicates.length + u.lost.length).toBeGreaterThan(0)
-    for (const n of ['prodcons-busy_wait', 'prodcons-semaphore', 'prodcons-monitor']) {
-      const m = metricsOf(load(n), 'buffer').at(-1) as { duplicates: number[]; lost: number[]; produced: number; consumed: number; final: boolean }
-      expect(m.final).toBe(true)
-      expect(m.duplicates).toEqual([])
-      expect(m.lost).toEqual([])
-      expect(m.consumed).toBe(m.produced)
-    }
-  })
-
-  it('prodcons-monitor uses conditions', () => {
-    const t = typesOf(load('prodcons-monitor'))
-    expect(t.has('COND_WAIT') && t.has('COND_WAKE') && t.has('COND_SIGNAL')).toBe(true)
-  })
-
   it('dining-naive-none deadlocks and stays deadlocked until RUN_END stopped', () => {
     const f = load('dining-naive-none')
     expect(typesOf(f).has('DEADLOCK_DETECTED')).toBe(true)
@@ -337,31 +299,13 @@ describe('scenario expectations', () => {
     const f = load('dining-waiter')
     expect(f.events.some((e) => e.type === 'SEM_ACQUIRED' && e.resource === 'waiter')).toBe(true)
   })
-
-  it('rw-reader_preference starves the writers while readers never wait', () => {
-    // With the default parameters the readers overlap continuously, so both writers
-    // wait for the whole run (the writers are the starved group; readers never wait).
-    const m = metricsOf(load('rw-reader_preference'), 'rw').at(-1) as {
-      threads: { role: string; totalWaitMs: number }[]
-    }
-    const writerWaits = m.threads.filter((t) => t.role === 'writer').map((t) => t.totalWaitMs)
-    const readerWaits = m.threads.filter((t) => t.role === 'reader').map((t) => t.totalWaitMs)
-    expect(Math.min(...writerWaits)).toBeGreaterThan(2 * Math.max(1, ...readerWaits))
-  })
-
-  it('timeline-stress has at least 60k events and 16 lanes', () => {
-    const f = load('timeline-stress')
-    expect(f.events.length).toBeGreaterThanOrEqual(60000)
-    const lanes = new Set(f.events.filter((e) => e.type === 'THREAD_START').map((e) => e.threadId))
-    expect(lanes.size).toBeGreaterThanOrEqual(16)
-  })
 })
 
 // Type-level check: the generated objects must satisfy the contract types.
 const typeCheck: FixtureFile = {
   name: 'x',
   description: '',
-  scenarioId: 'race-counter',
+  scenarioId: 'dining-philosophers',
   params: {},
   events: [],
 }

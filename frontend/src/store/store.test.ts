@@ -94,16 +94,16 @@ describe('derivations', () => {
       ev({ seq, t: seq, type: 'METRIC', data: { kind: 'wfg', nodes: [], edges: [], cycle } })
     ingestInto(run, [
       ev({ seq: 1, type: 'RUN_START' }),
-      ev({ seq: 2, type: 'METRIC', data: { kind: 'race', final: false, actual: 1 } }),
-      ev({ seq: 3, type: 'METRIC', data: { kind: 'race', final: true, actual: 2 } }),
+      ev({ seq: 2, type: 'METRIC', data: { kind: 'dining', final: false, actual: 1 } }),
+      ev({ seq: 3, type: 'METRIC', data: { kind: 'dining', final: true, actual: 2 } }),
       wfg(4, []),
       wfg(5, [1, 2]),
     ])
-    expect((run.metrics.race as unknown as { actual: number }).actual).toBe(2)
+    expect((run.metrics.dining as unknown as { actual: number }).actual).toBe(2)
     expect(run.wfg!.cycle).toEqual([1, 2])
     // out-of-order older metric does not override
-    ingestInto(run, [ev({ seq: 2.5, type: 'METRIC', data: { kind: 'race', final: false, actual: 99 } })])
-    expect((run.metrics.race as unknown as { actual: number }).actual).toBe(2)
+    ingestInto(run, [ev({ seq: 2.5, type: 'METRIC', data: { kind: 'dining', final: false, actual: 99 } })])
+    expect((run.metrics.dining as unknown as { actual: number }).actual).toBe(2)
 
     ingestInto(run, [ev({ seq: 6, t: 60, type: 'DEADLOCK_DETECTED', data: { cycle: [1, 2], edges: [], nodes: [], policy: 'NONE' } })])
     expect(run.deadlock).toMatchObject({ cycle: [1, 2], seq: 6, t: 60 })
@@ -138,7 +138,7 @@ describe('store + selectors', () => {
     const store = usePlaygroundStore
     store.setState({ run: emptyRun('r', 's', {}) })
     const v0 = store.getState().version
-    store.getState().ingest([ts(1, 0), st(2, 0, 'RUNNING'), ev({ seq: 3, type: 'METRIC', data: { kind: 'race' } })])
+    store.getState().ingest([ts(1, 0), st(2, 0, 'RUNNING'), ev({ seq: 3, type: 'METRIC', data: { kind: 'dining' } })])
     const s1 = store.getState()
     expect(s1.version).toBe(v0 + 1)
     expect(s1.run!.version).toBe(1)
@@ -146,7 +146,7 @@ describe('store + selectors', () => {
     expect(selectThreads(store.getState())).toBe(th)
     expect(selectEventsOfType('STATE')(s1)).toBe(selectEventsOfType('STATE')(store.getState()))
     expect(selectIntervals(s1)).toBe(selectIntervals(store.getState()))
-    expect(selectMetric('race')(s1)).toBe(selectMetric('race')(store.getState()))
+    expect(selectMetric('dining')(s1)).toBe(selectMetric('dining')(store.getState()))
     expect(selectWfg(s1)).toBeNull()
     expect(selectDeadlock(s1)).toBeNull()
     expect(selectRecoveries(s1)).toBe(selectRecoveries(store.getState()))

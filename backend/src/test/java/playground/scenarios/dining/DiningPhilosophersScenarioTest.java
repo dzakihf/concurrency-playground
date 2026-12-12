@@ -106,6 +106,9 @@ class DiningPhilosophersScenarioTest {
         assertEquals(10, info.params().get(2).max());
         assertEquals(100, info.params().get(3).defaultValue());
         assertEquals(100, info.params().get(4).defaultValue());
+        // think/eat time can not be 0: a zero-delay run would spin and use a whole CPU core
+        assertEquals(10, info.params().get(3).min());
+        assertEquals(10, info.params().get(4).min());
         assertEquals(50, info.params().get(5).defaultValue());
         assertEquals(60, info.params().get(6).defaultValue());
     }

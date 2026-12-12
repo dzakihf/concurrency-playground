@@ -162,6 +162,22 @@ class ApiRoutesTest {
     }
 
     @Test
+    void websocketBeyondConnectionLimitClosesWith4429() throws Exception {
+        String runId = startRun("t-sleepers");
+        List<Client> open = new ArrayList<>();
+        for (int i = 0; i < ApiRoutes.MAX_CONNECTIONS; i++) open.add(connect(runId));
+        long deadline = System.currentTimeMillis() + 5000;
+        while (open.stream().anyMatch(c -> c.events.isEmpty()) && System.currentTimeMillis() < deadline) Thread.sleep(20);
+        assertTrue(open.stream().noneMatch(c -> c.events.isEmpty()), "first sockets got no replay");
+
+        Client extra = connect(runId);
+        assertTrue(extra.closed.await(5, TimeUnit.SECONDS));
+        assertEquals(ApiRoutes.CLOSE_TOO_MANY, extra.closeCode.get());
+        assertTrue(extra.events.isEmpty());
+        assertEquals(204, post("/api/runs/" + runId + "/stop", "").statusCode());
+    }
+
+    @Test
     void lateSubscriberGetsReplay() throws Exception {
         String runId = startRun("t-quick");
         Client early = connect(runId);

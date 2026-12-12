@@ -23,14 +23,10 @@ public final class Wiring {
     public static final String DETECTOR_PROVIDER = "playground.deadlock.DefaultDeadlockDetectorProvider";
 
     public static final List<String> SCENARIOS = List.of(
-            "playground.scenarios.race.RaceCounterScenario",
-            "playground.scenarios.prodcons.ProducerConsumerScenario",
-            "playground.scenarios.dining.DiningPhilosophersScenario",
-            "playground.scenarios.readwrite.ReadersWritersScenario");
+            "playground.scenarios.dining.DiningPhilosophersScenario");
 
     public static final List<String> ROUTES = List.of(
-            "playground.server.ApiRoutes",
-            "playground.bankers.BankersRoutes");
+            "playground.server.ApiRoutes");
 
     public static EventBus eventBus() {
         return load(EventBus.class, EVENT_BUS, StubEventBus::new);

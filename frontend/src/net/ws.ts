@@ -57,6 +57,11 @@ export function connectRun(runId: string, handlers: RunStreamHandlers): RunStrea
         handlers.onError?.('unknown run')
         return
       }
+      if (ev.code === 4429) {
+        finished = true
+        handlers.onError?.('server busy: too many viewers, try again later')
+        return
+      }
       if (ev.code === 1000) { finish(); return }
       if (attempt >= MAX_ATTEMPTS) {
         finished = true

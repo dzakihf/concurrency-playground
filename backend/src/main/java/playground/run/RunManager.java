@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Starts, stops and tracks runs. Every run gets one controller platform thread "run-&lt;runId&gt;"
  * that executes {@link Scenario#run}; the workers are created by the scenario via the context.
  * At most one active run per scenario. The last {@value #KEEP_RUNS} runs stay known (their events
- * stay in the EventBus for replay).
+ * stay in the EventBus for replay), as long as the finished ones fit in {@link EventBudget#retained()}.
  */
 public class RunManager {
 
@@ -85,14 +85,20 @@ public class RunManager {
         return run.runId;
     }
 
-    /** Drops the oldest FINISHED runs beyond the cap. Caller holds the monitor. */
+    /**
+     * Drops the oldest FINISHED runs while there are more than {@value #KEEP_RUNS} runs or the finished
+     * runs hold more events than the memory budget allows (never the newest run). Caller holds the monitor.
+     */
     private void evictOldRuns() {
-        if (runs.size() <= KEEP_RUNS) return;
+        long retained = 0;
+        for (Run r : runs.values()) if (r.finished) retained += r.sink.eventCount();
         Iterator<Run> it = runs.values().iterator();
-        while (it.hasNext() && runs.size() > KEEP_RUNS) {
+        while (it.hasNext() && (runs.size() > KEEP_RUNS || retained > EventBudget.retained())) {
             Run old = it.next();
-            if (old.finished) {
+            // The newest run is always kept, so the run that just ended can still be replayed.
+            if (old.finished && it.hasNext()) {
                 it.remove();
+                retained -= old.sink.eventCount();
                 services.eventBus().dropRun(old.runId); // free its event log too
             }
         }

@@ -1,17 +1,12 @@
-/** App shell: sidebar scenario picker, top bar controls, timeline, side panel, event log; hash routing. */
-import { useEffect, useSyncExternalStore, type ComponentType } from 'react'
-import { Activity, Calculator, Play, Square } from 'lucide-react'
-import type { ScenarioViewProps } from '@/components/contracts'
+/** App shell for the Dining Philosophers scenario: top bar controls, timeline, side panel, event log. */
+import { useEffect } from 'react'
+import { Play, Square } from 'lucide-react'
 import type { ScenarioInfo } from '@/contract'
 import { ParamControls } from '@/components/controls/ParamControls'
 import { EventLog } from '@/components/eventlog/EventLog'
 import { WaitForGraph } from '@/components/graph/WaitForGraph'
 import { Timeline } from '@/components/timeline/Timeline'
-import { RaceView } from '@/components/views/race/RaceView'
-import { ProdConsView } from '@/components/views/prodcons/ProdConsView'
 import { DiningView } from '@/components/views/dining/DiningView'
-import { ReadWriteView } from '@/components/views/readwrite/ReadWriteView'
-import { BankersPage } from '@/pages/bankers/BankersPage'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
@@ -22,29 +17,7 @@ import {
   selectRun, selectSelectedScenario, selectThreads, selectVersion, selectWfg,
 } from '@/store/selectors'
 
-// ------------------------------------------------------------------ routing
-
-type Route = 'playground' | 'bankers'
-
-function currentRoute(): Route {
-  return window.location.hash.startsWith('#/bankers') ? 'bankers' : 'playground'
-}
-function subscribeHash(cb: () => void) {
-  window.addEventListener('hashchange', cb)
-  return () => window.removeEventListener('hashchange', cb)
-}
-function useRoute(): Route {
-  return useSyncExternalStore(subscribeHash, currentRoute, () => 'playground')
-}
-
 // ------------------------------------------------------------------ helpers
-
-const SCENARIO_VIEWS: Record<string, ComponentType<ScenarioViewProps>> = {
-  'race-counter': RaceView,
-  'producer-consumer': ProdConsView,
-  'dining-philosophers': DiningView,
-  'readers-writers': ReadWriteView,
-}
 
 /** Speed slider position (-1..1) <-> delay multiplier (0.1..10), log scale. */
 const toSpeed = (pos: number) => Math.round(10 ** pos * 100) / 100
@@ -64,66 +37,6 @@ const STATUS_STYLE: Record<string, string> = {
   error: 'bg-destructive/20 text-destructive',
 }
 
-// ------------------------------------------------------------------ sidebar
-
-function Sidebar({ route }: { route: Route }) {
-  const scenarios = usePlaygroundStore((s) => s.scenarios)
-  const loaded = usePlaygroundStore((s) => s.scenariosLoaded)
-  const selectedId = usePlaygroundStore((s) => s.selectedScenarioId)
-  const selectScenario = usePlaygroundStore((s) => s.selectScenario)
-  const running = usePlaygroundStore(selectIsRunning)
-
-  return (
-    <aside className="flex w-60 shrink-0 flex-col gap-2 overflow-y-auto border-r bg-sidebar p-3 text-sidebar-foreground">
-      <div className="flex items-center gap-2 px-1 pb-1 text-sm font-semibold">
-        <Activity className="size-4" /> Concurrency Playground
-      </div>
-      <nav aria-label="Scenarios" className="flex flex-col gap-1.5">
-        {scenarios.map((sc: ScenarioInfo) => {
-          const active = route === 'playground' && sc.id === selectedId
-          return (
-            <a
-              key={sc.id}
-              href="#/"
-              aria-current={active ? 'page' : undefined}
-              onClick={() => {
-                if (!running) selectScenario(sc.id)
-              }}
-              className={cn(
-                'flex flex-col gap-1 rounded-md border p-2 text-left text-sm transition-colors hover:bg-sidebar-accent',
-                active ? 'border-primary bg-sidebar-accent' : 'border-transparent',
-              )}
-            >
-              <span className="font-medium">{sc.name}</span>
-              <span className="flex flex-wrap gap-1">
-                {sc.chapters.map((c) => (
-                  <Badge key={c} variant="secondary" className="px-1.5 text-[10px]">{c}</Badge>
-                ))}
-              </span>
-              <span className="text-xs text-muted-foreground">{sc.description}</span>
-            </a>
-          )
-        })}
-        {loaded && scenarios.length === 0 && (
-          <p className="px-1 text-xs text-muted-foreground">No scenarios available (is the backend running?)</p>
-        )}
-      </nav>
-      <div className="mt-auto border-t pt-2">
-        <a
-          href="#/bankers"
-          aria-current={route === 'bankers' ? 'page' : undefined}
-          className={cn(
-            'flex items-center gap-2 rounded-md p-2 text-sm hover:bg-sidebar-accent',
-            route === 'bankers' && 'bg-sidebar-accent font-medium',
-          )}
-        >
-          <Calculator className="size-4" /> Banker's algorithm
-        </a>
-      </div>
-    </aside>
-  )
-}
-
 // ------------------------------------------------------------------ top bar
 
 function TopBar({ scenario }: { scenario: ScenarioInfo | null }) {
@@ -141,8 +54,11 @@ function TopBar({ scenario }: { scenario: ScenarioInfo | null }) {
   return (
     <header className="flex flex-wrap items-end gap-x-6 gap-y-2 border-b px-4 py-2">
       <div className="min-w-0">
-        <h1 className="truncate text-sm font-semibold">{scenario?.name ?? 'Select a scenario'}</h1>
+        <h1 className="truncate text-sm font-semibold">{scenario?.name ?? 'Dining Philosophers'}</h1>
         <div className="mt-1 flex items-center gap-1.5">
+          {scenario?.chapters.map((c) => (
+            <Badge key={c} variant="secondary" className="px-1.5 text-[10px]">{c}</Badge>
+          ))}
           <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[status])} data-testid="run-status">
             {status}
           </span>
@@ -228,16 +144,15 @@ function SidePanel({ scenario }: { scenario: ScenarioInfo | null }) {
   const wfg = usePlaygroundStore(selectWfg)
   const deadlock = usePlaygroundStore(selectDeadlock)
   const recoveries = usePlaygroundStore(selectRecoveries)
-  const View = scenario ? SCENARIO_VIEWS[scenario.id] : undefined
 
   return (
     <aside className="flex w-[26rem] shrink-0 flex-col gap-3 overflow-y-auto border-l p-3">
       <MetricsSummary />
-      {scenario && View && <View scenario={scenario} run={run} version={version} />}
+      {scenario && <DiningView scenario={scenario} run={run} version={version} />}
       <section>
         <h2 className="mb-1 text-xs font-medium text-muted-foreground">Wait-for graph</h2>
         <WaitForGraph
-          className="h-56 rounded-md border"
+          className="aspect-square h-auto rounded-md border"
           graph={wfg}
           deadlock={deadlock}
           lastRecovery={recoveries[recoveries.length - 1] ?? null}
@@ -285,7 +200,6 @@ function Playground() {
 export function App() {
   const loadScenarios = usePlaygroundStore((s) => s.loadScenarios)
   const loadFixture = usePlaygroundStore((s) => s.loadFixture)
-  const route = useRoute()
 
   useEffect(() => {
     void loadScenarios()
@@ -295,14 +209,7 @@ export function App() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
-      <Sidebar route={route} />
-      {route === 'bankers' ? (
-        <div className="min-w-0 flex-1 overflow-y-auto">
-          <BankersPage />
-        </div>
-      ) : (
-        <Playground />
-      )}
+      <Playground />
     </div>
   )
 }

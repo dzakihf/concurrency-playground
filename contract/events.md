@@ -46,7 +46,6 @@ Within a WebSocket subscription each event is delivered exactly once and batches
 | POST | `/api/runs` | `{scenarioId, params}` | `{runId}` (409 if a run of that scenario is active, 404 unknown scenario, 400 bad params) |
 | POST | `/api/runs/{runId}/stop` | – | `204` (idempotent; 404 unknown run) |
 | POST | `/api/runs/{runId}/speed` | `{scale}` | `204`; scale clamped to 0.1..10; **delay multiplier** (2 = delays twice as long = slower) |
-| POST | `/api/bankers` | `{available, max, allocation}` | `BankersResponse` (400 on dimension mismatch) |
 | GET | `/api/health` | – | `{ok:true, scenarios:n}` |
 
 Errors: non-2xx responses carry `{error: string}`.
@@ -54,10 +53,7 @@ Errors: non-2xx responses carry `{error: string}`.
 `ScenarioInfo = {id, name, description, chapters: string[], params: ParamSchema[]}`
 `ParamSchema = {name, type: "int"|"enum"|"bool", min?, max?, options?, default, label}` (absent keys are omitted, not null).
 
-`BankersResponse = {safe, sequence: number[], need: number[][], steps: BankersStep[]}`
-`BankersStep = {index, process, need, workBefore, granted, workAfter, finish: boolean[]}` – one step per process **check** in scan order (including failed checks, `granted:false`, `workAfter == workBefore`). The algorithm scans processes 0..n-1 repeatedly until a full pass grants nothing.
-
-WebSocket `/ws/runs/{runId}`: server sends text frames `{"events": Event[]}` every ~50 ms (no frame when there is nothing new). On connect it first sends the full replay (possibly split into several frames). After the frame containing `RUN_END` the server closes the socket (code 1000). Unknown run: close with code 4404.
+WebSocket `/ws/runs/{runId}`: server sends text frames `{"events": Event[]}` every ~50 ms (no frame when there is nothing new). On connect it first sends the full replay (possibly split into several frames). After the frame containing `RUN_END` the server closes the socket (code 1000). Unknown run: close with code 4404. More than 30 open sockets on the server: close with code 4429 (the client does not retry).
 
 ## 3. Payloads (`data`)
 
@@ -84,39 +80,11 @@ WebSocket `/ws/runs/{runId}`: server sends text frames `{"events": Event[]}` eve
 
 ### METRIC kinds
 - **`wfg`** (deadlock detector, every poll ~200 ms, every run): `{kind:"wfg", nodes: WfgNode[], edges: WaitEdge[], cycle: threadId[]}`. Nodes = every thread that owns or waits for a traced lock. `cycle` is empty when there is no deadlock.
-- **`race`**: `{kind:"race", mode, expected, actual, lost, final}`; `final:true` once at the end, optional progress with `final:false`.
-- **`buffer`**: `{kind:"buffer", mode, capacity, slots: (itemId|null)[], produced, consumed, duplicates: itemId[], lost: itemId[], final}` after each buffer change (may be throttled to ≥ 20 ms apart) and once with `final:true`.
 - **`dining`**: `{kind:"dining", mode, n, philosophers: [{index, threadId, name, state: "THINKING"|"HUNGRY"|"EATING", eatCount}], forks: [{index, resource:"fork-i", holder: philosopherIndex|null}]}` after every change (throttled to ≥ 20 ms apart; the latest state is always flushed within ~50 ms). Philosopher `i` (thread `philosopher-i`) uses left fork `fork-i` and right fork `fork-((i+1) mod n)`.
-- **`rw`**: `{kind:"rw", mode, inside: [{threadId, name, role}], threads: [{threadId, name, role: "reader"|"writer", totalWaitMs, maxWaitMs, accesses, waiting}]}` after every enter/leave (may be throttled to ≥ 50 ms) and at the end.
 
-## 4. Scenarios (ids, params — fixed)
+## 4. Scenario (id, params — fixed)
 
-Every scenario has a `mode` enum. Scenarios that loop until stopped have `durationSec` (int 5..600). Scenarios that can deadlock have `recovery` (`NONE`/`KILL_VICTIM`/`PREEMPT`, default `NONE`), read by the deadlock detector.
-
-### `race-counter` — chapters `Bab 4`, `Bab 6`
-| param | type | range | default |
-|---|---|---|---|
-| mode | enum | UNSAFE, MUTEX, ATOMIC | UNSAFE |
-| threads | int | 1..64 | 8 |
-| increments | int | 1..10000000 | 1000000 |
-| injectDelay | bool | | false (Thread.yield() between read and write to widen the race window) |
-| sampleEvery | int | 100..1000000 | 1000 (record SHARED_READ/WRITE or LOCK events for every k-th increment only) |
-
-Thread names `worker-0..n-1`; resources `counter` (shared int), `mutex`. Ends by itself.
-
-### `producer-consumer` — chapters `Bab 6`
-| param | type | range | default |
-|---|---|---|---|
-| mode | enum | UNSAFE, BUSY_WAIT, SEMAPHORE, MONITOR | SEMAPHORE |
-| producers | int | 1..8 | 2 |
-| consumers | int | 1..8 | 2 |
-| bufferSize | int | 1..16 | 5 |
-| itemsPerProducer | int | 1..1000 | 30 |
-| produceMs | int | 0..2000 | 100 |
-| consumeMs | int | 0..2000 | 150 |
-| durationSec | int | 5..600 | 60 |
-
-Threads `producer-i`, `consumer-i`. Resources: `buffer`, SEMAPHORE: `empty-slots`, `full-slots`, `mutex`; MONITOR: `monitor` lock with conditions `not-full`, `not-empty`; BUSY_WAIT: `mutex`. Item ids are unique positive ints. Ends when all items are produced and consumers drained what can still be consumed, or at `durationSec`.
+The only scenario is `dining-philosophers`. Its `recovery` param (`NONE`/`KILL_VICTIM`/`PREEMPT`, default `NONE`) is read by the deadlock detector.
 
 ### `dining-philosophers` — chapters `Bab 6`, `Bab 7`
 | param | type | range | default |
@@ -124,26 +92,12 @@ Threads `producer-i`, `consumer-i`. Resources: `buffer`, SEMAPHORE: `empty-slots
 | mode | enum | NAIVE, ORDERED, WAITER, TRY_LOCK | NAIVE |
 | recovery | enum | NONE, KILL_VICTIM, PREEMPT | NONE |
 | philosophers | int | 2..10 | 5 |
-| thinkMs | int | 0..2000 | 100 |
-| eatMs | int | 0..2000 | 100 |
+| thinkMs | int | 10..2000 | 100 (min 10: with zero think and eat time the threads spin and use a whole CPU core) |
+| eatMs | int | 10..2000 | 100 |
 | forkDelayMs | int | 0..2000 | 50 (between picking up the first and second fork; makes NAIVE deadlock quickly) |
 | durationSec | int | 5..600 | 60 |
 
 Threads `philosopher-0..n-1`; locks `fork-0..n-1`; WAITER semaphore `waiter` (n-1 permits).
-
-### `readers-writers` — chapters `Bab 6`
-| param | type | range | default |
-|---|---|---|---|
-| mode | enum | READER_PREFERENCE, WRITER_PREFERENCE, FAIR | READER_PREFERENCE |
-| readers | int | 1..10 | 5 |
-| writers | int | 1..5 | 2 |
-| readMs | int | 0..2000 | 300 |
-| writeMs | int | 0..2000 | 200 |
-| readerThinkMs | int | 0..2000 | 50 |
-| writerThinkMs | int | 0..2000 | 200 |
-| durationSec | int | 5..600 | 30 |
-
-Threads `reader-i`, `writer-i`. Resource `db` (the critical section) plus whatever locks/semaphores the mode needs.
 
 ### Memory bounds
 - A run records at most 1,500,000 events. Past that cap only `RUN_*`, `THREAD_*`, `STATE TERMINATED`, `METRIC`, `DEADLOCK_*` and `LOG` events are kept, and one `LOG {level:"warn"}` announces the cap.

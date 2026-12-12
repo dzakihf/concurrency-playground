@@ -61,6 +61,15 @@ describe('connectRun', () => {
     expect(onEnd).toHaveBeenCalledTimes(1)
   })
 
+  it('4429 (too many viewers) reports busy and does not reconnect', () => {
+    const onError = vi.fn()
+    connectRun('r', { onEvents: vi.fn(), onError })
+    FakeWS.instances[0].onclose!({ code: 4429 })
+    vi.advanceTimersByTime(10000)
+    expect(onError).toHaveBeenCalledWith('server busy: too many viewers, try again later')
+    expect(FakeWS.instances).toHaveLength(1)
+  })
+
   it('close() stops reconnecting', () => {
     const s = connectRun('r', { onEvents: vi.fn() })
     FakeWS.instances[0].onclose!({ code: 1006 })

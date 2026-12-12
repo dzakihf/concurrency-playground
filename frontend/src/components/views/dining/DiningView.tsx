@@ -58,7 +58,7 @@ export function DiningView({ run, version, className }: ScenarioViewProps) {
         {run.deadlock && <Badge variant="destructive">DEADLOCK</Badge>}
       </div>
       <p className="text-xs text-muted-foreground">{MODE_CAPTION[metric.mode]}</p>
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="w-full max-w-[400px] self-center" role="img" aria-label="Dining table">
+      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="aspect-square w-full rounded-md border" role="img" aria-label="Dining table">
         <circle cx={C} cy={C} r={TABLE_R} className="fill-muted stroke-border" strokeWidth={2} />
         {metric.forks.map((f) => {
           let pos = polar(FORK_R, forkAngle(f.index))

@@ -1,19 +1,19 @@
 # Concurrency Playground
 
-An Operating Systems course project: classic concurrency scenarios run on **real OS threads**
-(Java 21 platform threads, never virtual threads) and are visualized live in the browser.
-It shows threads, mutexes, semaphores, condition variables, race conditions, deadlock
-(detection, recovery and avoidance) and starvation.
+An Operating Systems course project focused on the **Dining Philosophers** problem. It runs on
+**real OS threads** (Java 21 platform threads, never virtual threads) and is visualized live in the browser:
+philosophers and forks, a per-thread timeline, the wait-for graph, and deadlock detection and recovery.
 
-| Scenario | Modes | Course chapters |
-|---|---|---|
-| Race Counter | `UNSAFE`, `MUTEX`, `ATOMIC` | Bab 4, Bab 6 |
-| Producer-Consumer | `UNSAFE`, `BUSY_WAIT`, `SEMAPHORE`, `MONITOR` | Bab 6 |
-| Dining Philosophers | `NAIVE`, `ORDERED`, `WAITER`, `TRY_LOCK` + recovery `NONE` / `KILL_VICTIM` / `PREEMPT` | Bab 6, Bab 7 |
-| Readers-Writers | `READER_PREFERENCE`, `WRITER_PREFERENCE`, `FAIR` | Bab 6 |
-| Banker's algorithm | safety check with step-by-step trace | Bab 7 |
+| Mode | What it shows |
+|---|---|
+| `NAIVE` | every philosopher takes the left fork, then the right one: deadlock |
+| `ORDERED` | global fork order breaks circular wait |
+| `WAITER` | a semaphore lets at most n-1 philosophers sit down |
+| `TRY_LOCK` | back off when the second fork is taken (breaks hold-and-wait) |
 
-The concepts behind every scenario and mode are explained in Indonesian in [`docs/konsep.md`](docs/konsep.md).
+Recovery policy for a detected deadlock: `NONE`, `KILL_VICTIM` or `PREEMPT`. Course chapters: Bab 6, Bab 7.
+
+The concepts behind every mode are explained in Indonesian in [`docs/konsep.md`](docs/konsep.md).
 
 ## Requirements
 
@@ -34,9 +34,8 @@ cd backend && ./gradlew run
 cd frontend && npm install && npm run dev
 ```
 
-Open http://localhost:5173, pick a scenario on the left, adjust its parameters, press **Start**.
+Open http://localhost:5173, adjust the parameters, press **Start**.
 The speed slider is a live delay multiplier (×2 = every sleep takes twice as long).
-The Banker's algorithm page is at http://localhost:5173/#/bankers.
 
 ### Fixture mode (no backend)
 
@@ -46,20 +45,17 @@ The frontend can replay recorded event streams at their real timing, with the ba
 http://localhost:5173/?fixture=dining-naive-kill_victim
 ```
 
-Available fixtures (in `frontend/fixtures/`): `race-unsafe`, `race-mutex`, `race-atomic`,
-`prodcons-unsafe`, `prodcons-busy_wait`, `prodcons-semaphore`, `prodcons-monitor`,
-`dining-naive-none`, `dining-naive-kill_victim`, `dining-naive-preempt`, `dining-ordered`,
-`dining-waiter`, `dining-try_lock`, `rw-reader_preference`, `rw-writer_preference`, `rw-fair`,
-and `timeline-stress` (64k events, 16 threads, for the timeline performance check).
-**Start** restarts the replay and the speed slider changes the replay rate. The scenario list comes
-from `fixtures/scenarios.json` when the backend is unreachable, and the Banker's page computes locally.
+Available fixtures (in `frontend/fixtures/`): `dining-naive-none`, `dining-naive-kill_victim`,
+`dining-naive-preempt`, `dining-ordered`, `dining-waiter`, `dining-try_lock`.
+**Start** restarts the replay and the speed slider changes the replay rate. The scenario definition comes
+from `fixtures/scenarios.json` when the backend is unreachable.
 
 Fixtures are generated deterministically: `cd frontend && npx tsx fixtures/generate.ts`.
 
 ## Tests
 
 ```bash
-cd backend  && ./gradlew test          # 123 JUnit tests (event bus, primitives, detector, scenarios, REST/WS)
+cd backend  && ./gradlew test          # 101 JUnit tests (event bus, primitives, detector, scenario, REST/WS)
 cd frontend && npm test                # vitest: store, components, fixture validator
 cd frontend && npm run typecheck && npm run build
 ```
@@ -73,9 +69,8 @@ flowchart LR
     Store["Zustand store<br/>events by seq · lanes · state intervals<br/>metrics · wait-for graph"]
     TL["Timeline (canvas)"]
     WFG["Wait-for graph (React Flow)"]
-    Views["Scenario views"]
+    Views["Dining view"]
     Log["Event log (virtualized)"]
-    Bank["Banker's page"]
     Fix[("fixtures/*.json")]
     UI --> Store
     Store --> TL & WFG & Views & Log
@@ -86,21 +81,18 @@ flowchart LR
     API["ApiRoutes<br/>REST + /ws/runs/{id}"]
     RM["RunManager<br/>controller thread per run"]
     Ctx["ScenarioContext<br/>named platform threads · speed-aware sleep · stop flag"]
-    Sc["Scenarios<br/>race · prodcons · dining · readers-writers"]
+    Sc["DiningPhilosophersScenario"]
     Sync["Traced primitives<br/>TracedLock · TracedSemaphore<br/>TracedCondition · TracedSharedInt"]
     Reg["LockRegistry<br/>owners + waiters"]
     Det["Deadlock detector thread<br/>wait-for graph · DFS cycles<br/>ThreadMXBean cross-check · recovery"]
     Bus["EventBus<br/>lock-free recording · global seq<br/>flusher every 50 ms · replay"]
-    BA["Banker's algorithm"]
     API --> RM --> Ctx --> Sc --> Sync --> Reg
     Det -- "polls ~200 ms" --> Reg
     Det -- "signalRecovery (interrupt)" --> Ctx
     Sync & Ctx & Det & RM -- "events" --> Bus
-    API --> BA
   end
 
   UI -- "POST /api/runs, stop, speed" --> API
-  Bank -- "POST /api/bankers" --> API
   Bus -- "WebSocket batches {events}" --> Store
 ```
 
@@ -125,12 +117,11 @@ backend/   Java 21, Gradle (Kotlin DSL), Javalin 6, Jackson, JUnit 5
     core/        frozen interfaces and records (the contract)
     events/      EventBus            sync/      traced primitives + LockRegistry
     run/         RunManager + context server/   REST + WebSocket routes
-    scenarios/   race, prodcons, dining, readwrite
+    scenarios/   dining
     deadlock/    detector, cycle finder, recovery policies
-    bankers/     Banker's algorithm + POST /api/bankers
     stub/, testkit/  stubs and ScenarioHarness used for tests
 frontend/  Vite + React + TS, Tailwind, shadcn/ui, Zustand, React Flow
-  src/store, src/net, src/components/{timeline,graph,controls,eventlog,views}, src/pages/bankers
+  src/store, src/net, src/components/{timeline,graph,controls,eventlog,views/dining}
   fixtures/  recorded event streams + generator + validator
 contract/  events.md (shared contract), OWNERSHIP.md (who built what)
 docs/      konsep.md (concepts, in Indonesian)
@@ -138,9 +129,6 @@ docs/      konsep.md (concepts, in Indonesian)
 
 ## Screenshots
 
-| | |
-|---|---|
-| ![Dining philosophers with deadlock recovery](docs/screenshots/dining.png) | ![Readers-writers starvation](docs/screenshots/readers-writers.png) |
-| ![Race counter](docs/screenshots/race.png) | ![Banker's algorithm](docs/screenshots/bankers.png) |
+![Dining philosophers with deadlock recovery](docs/screenshots/dining.png)
 
-_(Captured from live runs; regenerate them after UI changes.)_
+_(Captured from a live run; regenerate after UI changes.)_

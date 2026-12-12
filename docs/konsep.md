@@ -1,6 +1,6 @@
 # Konsep Sistem Operasi di Concurrency Playground
 
-Dokumen ini menjelaskan konsep Sistem Operasi yang diperagakan oleh setiap skenario dan mode di *Concurrency Playground*, beserta pemetaannya ke bab kuliah:
+Dokumen ini menjelaskan konsep Sistem Operasi yang diperagakan oleh skenario Dining Philosophers dan setiap modenya di *Concurrency Playground*, beserta pemetaannya ke bab kuliah:
 
 - **Bab 4**: Threads
 - **Bab 5**: Process Scheduling
@@ -11,15 +11,12 @@ Dokumen ini menjelaskan konsep Sistem Operasi yang diperagakan oleh setiap skena
 
 1. [Pendahuluan](#1-pendahuluan)
 2. [Peta Bab](#2-peta-bab)
-3. [RaceCounter](#3-racecounter)
-4. [ProducerConsumer](#4-producerconsumer)
-5. [DiningPhilosophers](#5-diningphilosophers)
-6. [ReadersWriters](#6-readerswriters)
-7. [Deadlock: kondisi Coffman dan penanganannya](#7-deadlock-kondisi-coffman-dan-penanganannya)
-8. [Starvation](#8-starvation)
-9. [Probe effect](#9-probe-effect)
-10. [Kaitan dengan Bab 5: penjadwalan](#10-kaitan-dengan-bab-5-penjadwalan)
-11. [Glosarium](#11-glosarium)
+3. [DiningPhilosophers](#3-diningphilosophers)
+4. [Deadlock: kondisi Coffman dan penanganannya](#4-deadlock-kondisi-coffman-dan-penanganannya)
+5. [Starvation](#5-starvation)
+6. [Probe effect](#6-probe-effect)
+7. [Kaitan dengan Bab 5: penjadwalan](#7-kaitan-dengan-bab-5-penjadwalan)
+8. [Glosarium](#8-glosarium)
 
 ---
 
@@ -56,163 +53,23 @@ Penanda kecil di lajur menandai saat lock di-*acquire* dan di-*release*. Arahkan
 
 | Skenario | Mode | Konsep utama | Bab |
 |----------|------|--------------|-----|
-| RaceCounter | `UNSAFE` | *Race condition*, *lost update*, read-modify-write tidak atomik | 6 (juga 4) |
-| RaceCounter | `MUTEX` | *Mutual exclusion*, critical section | 6 |
-| RaceCounter | `ATOMIC` | Instruksi atomik perangkat keras (*compare-and-swap*), *lock-free* | 6 |
-| ProducerConsumer | `UNSAFE` | Race pada *bounded buffer*; item hilang/ganda | 6 |
-| ProducerConsumer | `BUSY_WAIT` | *Busy waiting* / *spinlock*, pemborosan CPU | 5, 6 |
-| ProducerConsumer | `SEMAPHORE` | Semaphore `empty`, `full`, `mutex` (P/V) | 6 |
-| ProducerConsumer | `MONITOR` | Monitor: lock + *condition variable* | 6 |
 | DiningPhilosophers | `NAIVE` | Deadlock, empat kondisi Coffman | 7 |
 | DiningPhilosophers | `ORDERED` | Pencegahan: urutan resource global (menghancurkan *circular wait*) | 7 |
 | DiningPhilosophers | `WAITER` | Pencegahan: batasi N-1 yang duduk (menghancurkan *circular wait*) | 7 |
 | DiningPhilosophers | `TRY_LOCK` | Menghancurkan *hold and wait*; risiko *livelock*/*starvation* | 7, 6 |
 | DiningPhilosophers | recovery `NONE` / `KILL_VICTIM` / `PREEMPT` | Deteksi dan pemulihan deadlock | 7 |
-| ReadersWriters | `READER_PREFERENCE` | Solusi pertama readers-writers; *starvation* writer | 6 |
-| ReadersWriters | `WRITER_PREFERENCE` | Solusi kedua; *starvation* reader | 6 |
-| ReadersWriters | `FAIR` | *Fairness*, antrian FIFO | 6, 5 |
-| (halaman Banker's) | - | *Deadlock avoidance*, *safe state* | 7 |
 | Semua | - | Hasil berbeda tiap run karena penjadwalan OS | 4, 5 |
 
 ---
 
-## 3. RaceCounter
-
-**Skenario:** `N` thread (default 8) masing-masing menaikkan satu variabel bersama sebanyak `K` kali (default 1.000.000). Nilai yang diharapkan `expected = N x K`. Di akhir run, `METRIC {expected, actual, lost}` dikirim.
-
-### Mengapa `counter++` tidak atomik
-
-`counter++` tampak seperti satu langkah, padahal dikompilasi menjadi tiga:
-
-```text
-1. LOAD   r  <- counter     (baca)
-2. ADD    r  <- r + 1       (ubah)
-3. STORE  counter <- r      (tulis)
-```
-
-Jika dua thread berinterleaving di antara langkah 1 dan 3, satu pembaruan hilang (*lost update*):
-
-```text
-counter = 5
-Thread A: LOAD  r=5
-Thread B: LOAD  r=5
-Thread A: ADD   r=6
-Thread B: ADD   r=6
-Thread A: STORE counter=6
-Thread B: STORE counter=6     // seharusnya 7: satu increment hilang
-```
-
-Bagian kode yang mengakses data bersama ini disebut ***critical section***. Hasil yang bergantung pada urutan eksekusi thread disebut ***race condition***.
-
-### Mode `UNSAFE`
-
-- **Apa yang terlihat di UI:** `actual` lebih kecil dari `expected`, selisihnya (`lost`) disorot. Riwayat run memungkinkan membandingkan antarmode. Pada `K` besar, event disampel (misalnya tiap increment ke-1000) agar aliran event tetap ringan.
-- **Konsep:** tanpa sinkronisasi, tidak ada jaminan *mutual exclusion*. Penundaan opsional di antara baca dan tulis memperlebar *race window* sehingga race lebih mudah terlihat.
-- **Bab:** 6 (Process Synchronization); Bab 4 karena thread berbagi ruang alamat yang sama (berbeda dengan proses yang terpisah).
-
-### Mode `MUTEX`
-
-- **Apa yang terlihat di UI:** `actual == expected` selalu. Di timeline terlihat segmen merah (`BLOCKED`) karena thread bergantian menunggu lock.
-- **Konsep:** *mutex lock* menjamin hanya satu thread di critical section.
-
-```text
-acquire(lock)
-    counter++        // critical section
-release(lock)
-```
-
-- Harga yang dibayar: *lock contention* (thread menunggu dan terjadi *context switch*), sehingga biasanya lebih lambat.
-- **Bab:** 6.
-
-### Mode `ATOMIC`
-
-- **Apa yang terlihat di UI:** `actual == expected` selalu, dan tanpa segmen `BLOCKED`.
-- **Konsep:** operasi atomik (`AtomicInteger.incrementAndGet`) memakai instruksi perangkat keras seperti *compare-and-swap* (CAS) atau `LOCK XADD`. Tidak ada lock, sehingga tidak ada thread yang tidur menunggu: pendekatan *lock-free*. Pseudocode CAS:
-
-```text
-do {
-    old = counter
-    new = old + 1
-} while (!CAS(counter, old, new))   // ulangi jika ada yang menyela
-```
-
-- **Bab:** 6 (*hardware support for synchronization*).
-
----
-
-## 4. ProducerConsumer
-
-**Skenario:** `P` producer, `C` consumer, dan *bounded buffer* berukuran `B`. Producer menaruh item bernomor, consumer mengambilnya. Isi buffer dikirim sebagai `METRIC` agar UI menggambar slot.
-
-Syarat yang harus dijaga: producer menunggu jika buffer **penuh**, consumer menunggu jika buffer **kosong**, dan akses ke buffer saling eksklusif.
-
-### Mode `UNSAFE`
-
-- **Apa yang terlihat di UI:** slot terisi/kosong yang tidak konsisten; item ditandai **hilang** (*lost*) atau **ganda** (*duplicate*).
-- **Konsep:** dua producer bisa menulis ke indeks `in` yang sama (item tertimpa), dua consumer bisa membaca indeks `out` yang sama (item terambil dua kali). Ini race condition pada struktur data yang lebih kompleks daripada satu integer.
-- **Bab:** 6.
-
-### Mode `BUSY_WAIT`
-
-- **Apa yang terlihat di UI:** hasil benar, tetapi thread terus berstatus `RUNNING` walau tidak berguna.
-- **Konsep:** *busy waiting* (*spinning*): thread mengulang pengecekan kondisi dalam loop.
-
-```text
-while (buffer penuh) { /* spin */ }
-```
-
-  Ini membuang siklus CPU. Pada penjadwal, thread yang berputar mengambil kuota waktu (*time slice*) yang seharusnya dipakai thread yang berguna. *Spinlock* hanya masuk akal jika waktu tunggu sangat singkat (misalnya pada multiprosesor).
-- **Bab:** 6 dan 5 (efek ke penjadwalan CPU).
-
-### Mode `SEMAPHORE`
-
-- **Apa yang terlihat di UI:** hasil selalu benar; thread yang menunggu berstatus `WAITING` (kuning), tidak memakai CPU.
-- **Konsep:** tiga semaphore klasik.
-
-| Semaphore | Nilai awal | Fungsi |
-|-----------|-----------|--------|
-| `empty` | `B` | Menghitung slot kosong |
-| `full` | `0` | Menghitung slot terisi |
-| `mutex` | `1` | Mutual exclusion pada buffer |
-
-```text
-Producer:                    Consumer:
-  P(empty)   // tunggu slot    P(full)    // tunggu item
-  P(mutex)                     P(mutex)
-    taruh item                   ambil item
-  V(mutex)                     V(mutex)
-  V(full)    // beri tahu       V(empty)   // beri tahu
-```
-
-  Urutan `P(empty)` sebelum `P(mutex)` penting: jika dibalik, producer bisa memegang `mutex` sambil menunggu `empty`, dan consumer tak bisa masuk untuk mengosongkan slot, sehingga terjadi **deadlock**.
-- **Bab:** 6.
-
-### Mode `MONITOR`
-
-- **Apa yang terlihat di UI:** hasil benar; thread `WAITING` pada kondisi `notFull`/`notEmpty`.
-- **Konsep:** *monitor* menggabungkan *mutual exclusion* dengan ***condition variable***.
-
-```text
-lock.acquire()
-while (buffer penuh) notFull.await()    // melepas lock sambil menunggu
-taruh item
-notEmpty.signal()
-lock.release()
-```
-
-  Pengecekan memakai `while`, bukan `if`, karena thread yang bangun harus memeriksa ulang kondisi (*spurious wakeup* dan thread lain bisa mendahului).
-- **Bab:** 6.
-
----
-
-## 5. DiningPhilosophers
+## 3. DiningPhilosophers
 
 **Skenario:** `N` filsuf (default 5) duduk melingkar, ada satu garpu (*fork*) di antara tiap pasangan. Untuk makan, filsuf butuh **dua** garpu (kiri dan kanan). UI menampilkan meja bundar, status filsuf (*thinking*/*hungry*/*eating*), siapa memegang garpu mana, dan jumlah makan per filsuf.
 
 ### Mode `NAIVE`
 
 - **Apa yang terlihat di UI:** semua filsuf lapar, masing-masing memegang garpu kiri dan menunggu kanan. Semua thread `BLOCKED` (merah), wait-for graph membentuk siklus merah, event `DEADLOCK_DETECTED` muncul. Penundaan sisipan di antara dua pengambilan garpu memperbesar peluang deadlock.
-- **Konsep:** semua empat kondisi Coffman terpenuhi (lihat [bagian 7](#7-deadlock-kondisi-coffman-dan-penanganannya)).
+- **Konsep:** semua empat kondisi Coffman terpenuhi (lihat [bagian 4](#4-deadlock-kondisi-coffman-dan-penanganannya)).
 
 ```text
 acquire(garpu_kiri)
@@ -237,7 +94,7 @@ makan()
 ### Mode `TRY_LOCK`
 
 - **Konsep:** filsuf mengambil garpu pertama, lalu mencoba garpu kedua dengan `tryLock`. Jika gagal, ia **melepas garpu pertama** dan menunggu jeda acak (*backoff*) sebelum mencoba lagi. Dengan demikian filsuf tidak pernah memegang satu resource sambil menunggu resource lain: **hold and wait dihancurkan**.
-- **Apa yang terlihat di UI:** tidak deadlock, tetapi garpu terlihat diambil dan dilepas berulang kali; jumlah makan tidak merata. Jeda acak diperlukan: tanpa itu semua filsuf bisa mengulang pola yang sama serempak (***livelock***: sibuk tetapi tak maju). Tidak ada jaminan batas atas waktu tunggu, sehingga ada risiko *starvation* (lihat [bagian 8](#8-starvation)).
+- **Apa yang terlihat di UI:** tidak deadlock, tetapi garpu terlihat diambil dan dilepas berulang kali; jumlah makan tidak merata. Jeda acak diperlukan: tanpa itu semua filsuf bisa mengulang pola yang sama serempak (***livelock***: sibuk tetapi tak maju). Tidak ada jaminan batas atas waktu tunggu, sehingga ada risiko *starvation* (lihat [bagian 5](#5-starvation)).
 - **Bab:** 7 dan 6.
 
 ### Parameter `recovery`: `NONE`, `KILL_VICTIM`, `PREEMPT`
@@ -252,50 +109,13 @@ Pada `NAIVE` (dan mode lain yang berpotensi deadlock), deadlock yang **terdeteks
 
 Catatan implementasi: `ReentrantLock` hanya bisa dilepas oleh pemiliknya, jadi `PREEMPT` diwujudkan dengan meng-*interrupt* pemilik lock yang dipilih; pemilik itu lalu melepas lock yang dipegangnya (*rollback*) dan memintanya lagi. Bedanya dengan `KILL_VICTIM` ada pada cara memilih korban: `KILL_VICTIM` memilih thread dengan aksi selesai paling sedikit, `PREEMPT` memilih satu resource di siklus (yang pemiliknya paling sedikit bekerja).
 
-Setelah pemulihan, event `DEADLOCK_RECOVERED` dikirim dan run berlanjut. Detail teori ada di [bagian 7.5](#75-deteksi-dan-pemulihan).
+Setelah pemulihan, event `DEADLOCK_RECOVERED` dikirim dan run berlanjut. Detail teori ada di [bagian 4.5](#45-deteksi-dan-pemulihan).
 
 ---
 
-## 6. ReadersWriters
+## 4. Deadlock: kondisi Coffman dan penanganannya
 
-**Skenario:** `R` reader dan `W` writer berbagi satu data. Banyak reader boleh membaca bersamaan, tetapi writer harus **eksklusif** (tidak boleh ada reader maupun writer lain). UI menampilkan siapa yang sedang di critical section dan batang waktu tunggu kumulatif per thread, sehingga *starvation* mudah terlihat.
-
-### Mode `READER_PREFERENCE` (solusi pertama)
-
-```text
-Reader:                         Writer:
-  P(mutex)                        P(wrt)
-  readcount++                       tulis
-  if (readcount == 1) P(wrt)      V(wrt)
-  V(mutex)
-    baca
-  P(mutex)
-  readcount--
-  if (readcount == 0) V(wrt)
-  V(mutex)
-```
-
-- **Konsep:** reader pertama mengunci writer, reader terakhir membukanya. Selama masih ada reader baru yang datang sebelum yang lama selesai, `readcount` tidak pernah turun ke 0 dan writer **tidak pernah masuk**: ***starvation* writer**.
-- **Apa yang terlihat di UI:** batang waktu tunggu satu atau beberapa writer jauh lebih tinggi daripada thread lain.
-- **Bab:** 6.
-
-### Mode `WRITER_PREFERENCE` (solusi kedua)
-
-- **Konsep:** begitu ada writer yang menunggu, reader baru tidak boleh masuk sampai writer selesai. Ini mencegah starvation writer, tetapi jika writer datang terus-menerus, **reader yang kelaparan**.
-- **Apa yang terlihat di UI:** kini reader yang punya waktu tunggu terbesar.
-- **Bab:** 6.
-
-### Mode `FAIR`
-
-- **Konsep:** `ReentrantReadWriteLock(fair = true)` memberi lock berdasarkan **urutan kedatangan** (kira-kira FIFO). Tidak ada kelompok yang bisa menyalip terus-menerus, sehingga *bounded waiting* terjaga. Harganya: *throughput* biasanya lebih rendah karena reader yang datang belakangan tidak bisa menyelip ke sesi baca yang sedang berlangsung. Ini mirip gagasan *fairness* dan *aging* di penjadwalan CPU.
-- **Apa yang terlihat di UI:** waktu tunggu relatif merata antarthread.
-- **Bab:** 6, dengan analogi ke Bab 5.
-
----
-
-## 7. Deadlock: kondisi Coffman dan penanganannya
-
-### 7.1 Empat kondisi Coffman
+### 4.1 Empat kondisi Coffman
 
 *Deadlock* **hanya mungkin terjadi** jika keempat kondisi berikut berlaku bersamaan:
 
@@ -306,7 +126,7 @@ Reader:                         Writer:
 | 3 | ***No preemption*** | Resource tidak bisa diambil paksa; hanya dilepas sukarela | Garpu tidak bisa direbut dari filsuf lain |
 | 4 | ***Circular wait*** | Ada rantai tunggu melingkar T0 -> T1 -> ... -> Tn -> T0 | Filsuf i menunggu garpu milik filsuf i+1 (modulo N) |
 
-### 7.2 Perbaikan mana yang menghancurkan kondisi mana
+### 4.2 Perbaikan mana yang menghancurkan kondisi mana
 
 | Perbaikan | Kondisi yang dihancurkan | Penjelasan |
 |-----------|-------------------------|------------|
@@ -319,17 +139,17 @@ Reader:                         Writer:
 
 Catatan: *mutual exclusion* jarang bisa dihancurkan, karena sebagian resource (printer, garpu, lock) memang non-*sharable*.
 
-### 7.3 Prevention vs avoidance vs detection
+### 4.3 Prevention vs avoidance vs detection
 
 | Strategi | Kapan bertindak | Ide | Contoh di playground | Kelemahan |
 |----------|-----------------|-----|----------------------|-----------|
 | **Prevention** (pencegahan) | Saat mendesain aturan | Pastikan minimal satu kondisi Coffman **tidak pernah** terpenuhi | `ORDERED`, `WAITER`, `TRY_LOCK` | Bisa membatasi paralelisme, atau resource kurang termanfaatkan |
-| **Avoidance** (penghindaran) | Setiap permintaan resource | Sistem memutuskan secara dinamis; hanya mengabulkan jika sistem tetap dalam ***safe state*** | Halaman Banker's | Perlu tahu kebutuhan maksimum di muka; mahal |
+| **Avoidance** (penghindaran) | Setiap permintaan resource | Sistem memutuskan secara dinamis; hanya mengabulkan jika sistem tetap dalam ***safe state*** | (teori; tidak diperagakan) | Perlu tahu kebutuhan maksimum di muka; mahal |
 | **Detection and recovery** | Setelah/sementara deadlock terjadi | Biarkan terjadi, deteksi lewat graph, lalu pulihkan | `NAIVE` + `KILL_VICTIM`/`PREEMPT` | Pemulihan merugikan (kerja hilang); ada jeda deteksi |
 
 (Pendekatan keempat, "abaikan masalah" atau *ostrich algorithm*, dipakai di banyak OS umum untuk deadlock tingkat aplikasi.)
 
-### 7.4 Deadlock avoidance: algoritma Banker
+### 4.4 Deadlock avoidance: algoritma Banker
 
 **Safe state:** keadaan di mana ada **urutan aman** (*safe sequence*) `<P_a, P_b, ...>` sehingga setiap proses dapat menyelesaikan pekerjaannya dengan resource yang tersedia ditambah yang dilepas proses sebelumnya. Keadaan tak aman (*unsafe*) **tidak selalu** deadlock, tetapi deadlock mungkin terjadi. Avoidance menjaga sistem tetap aman: sebuah permintaan hanya dikabulkan jika keadaan setelahnya masih aman.
 
@@ -374,9 +194,9 @@ Langkah-langkah:
 | 4 | P0 | (7,4,3) <= (7,4,5) ya | (7,4,5) | (7,5,5) |
 | 5 | P2 | (6,0,0) <= (7,5,5) ya | (7,5,5) | (10,5,7) |
 
-Semua proses selesai, jadi sistem **aman** dengan **safe sequence** `<P1, P3, P4, P0, P2>`. (P0 tidak bisa dipilih di awal karena Need-nya (7,4,3) melebihi Work (3,3,2); P2 juga belum bisa karena butuh 6 unit A.) Urutan aman tidak harus tunggal; algoritma cukup menemukan satu. Untuk melihat keadaan *unsafe*, ubah matriks di halaman Banker's (misalnya kecilkan `Available`) sampai tidak ada proses yang `Need`-nya muat di `Work`.
+Semua proses selesai, jadi sistem **aman** dengan **safe sequence** `<P1, P3, P4, P0, P2>`. (P0 tidak bisa dipilih di awal karena Need-nya (7,4,3) melebihi Work (3,3,2); P2 juga belum bisa karena butuh 6 unit A.) Urutan aman tidak harus tunggal; algoritma cukup menemukan satu. Keadaan *unsafe* terjadi bila suatu saat tidak ada proses yang `Need`-nya muat di `Work` (misalnya jika `Available` dikecilkan).
 
-### 7.5 Deteksi dan pemulihan
+### 4.5 Deteksi dan pemulihan
 
 **Deteksi.** Untuk resource satu-instance, cukup cari **siklus** di wait-for graph. Backend memeriksa graph kira-kira setiap **200 ms**; jika siklus yang sama terlihat pada **dua polling berturut-turut**, event `DEADLOCK_DETECTED` dikirim dan UI mewarnai siklus merah. Konfirmasi dua kali ini perlu karena *snapshot* tiap lock tidak diambil secara atomik bersamaan, sehingga satu kali pengamatan saja bisa menghasilkan *false positive* sesaat. Deteksi dibandingkan dengan `ThreadMXBean.findDeadlockedThreads()` JVM sebagai pemeriksaan silang. Untuk resource multi-instance diperlukan algoritma mirip Banker (tanpa `Max`).
 
@@ -392,51 +212,47 @@ Kompromi: pemeriksaan sering = overhead lebih besar tetapi deadlock cepat ketahu
 
 ---
 
-## 8. Starvation
+## 5. Starvation
 
 ***Starvation*** (kelaparan) adalah kondisi di mana sebuah thread **menunggu tanpa batas** padahal sistem secara keseluruhan tetap berjalan. Berbeda dengan deadlock (semua anggota siklus berhenti), starvation terjadi ketika thread lain terus-menerus mendahului. Ia melanggar syarat ***bounded waiting*** pada solusi *critical section*.
 
 | Situasi di playground | Siapa yang kelaparan | Penyebab |
 |-----------------------|---------------------|----------|
-| `READER_PREFERENCE` | Writer | Reader baru terus masuk, `readcount` tak pernah 0 |
-| `WRITER_PREFERENCE` | Reader | Writer baru terus menyela di depan reader |
 | `TRY_LOCK` | Filsuf tertentu | Backoff acak tidak menjamin giliran; bisa terus kalah berebut garpu. Jika semua berulang serempak: *livelock* |
 | Recovery `KILL_VICTIM` | Korban yang sama | Selalu dipilih sebagai korban |
-| `BUSY_WAIT` | Thread berguna | Thread yang berputar mengambil kuota CPU |
 
-Mengatasinya: kebijakan ***fair*** (antrian FIFO, `FAIR` pada ReadersWriters), ***aging*** (prioritas naik seiring lama menunggu), atau memasukkan riwayat korban dalam pemilihan.
+Mengatasinya: kebijakan ***fair*** (antrian FIFO), ***aging*** (prioritas naik seiring lama menunggu), atau memasukkan riwayat korban dalam pemilihan.
 
 ***Livelock*** berbeda dari deadlock: thread tidak diblokir dan terus "bergerak" (mengambil lalu melepas garpu), tetapi tidak ada kemajuan.
 
 ---
 
-## 9. Probe effect
+## 6. Probe effect
 
 ***Probe effect*** adalah perubahan perilaku program akibat alat ukur/pengamatan itu sendiri. Mencatat event memakan waktu dan bisa mengubah *timing*, sehingga **race condition tersembunyi** (*Heisenbug*: bug yang hilang saat diamati).
 
-Contoh: menambahkan `System.out.println` di dalam loop `counter++` biasanya memperlambat thread dan, karena I/O sendiri memakai lock internal, secara tak sengaja **menserialisasi** thread. Akibatnya race `UNSAFE` bisa tampak "hilang".
+Contoh: menambahkan `System.out.println` di antara pengambilan garpu kiri dan kanan biasanya memperlambat thread dan, karena I/O sendiri memakai lock internal, secara tak sengaja **menserialisasi** thread. Akibatnya deadlock `NAIVE` bisa jadi jauh lebih jarang muncul.
 
 Cara playground meminimalkan probe effect:
 
 - **Pencatatan event per thread dan tanpa lock** (*per-thread, lock-free buffer*), sehingga mencatat event tidak menambah lock baru yang bisa menyembunyikan atau menciptakan race.
-- **Sampling** pada event berfrekuensi tinggi (misalnya setiap increment ke-1000 pada RaceCounter), agar beban pencatatan kecil.
 - Pengiriman ke UI dilakukan oleh thread terpisah, di luar jalur kritis thread skenario.
 
-Meskipun begitu, probe effect tidak bisa dihilangkan sepenuhnya: timing tetap sedikit berubah. Maka angka `lost` di UI sebaiknya dibaca sebagai **bukti bahwa race ada**, bukan ukuran presisi frekuensinya. Penundaan sengaja (*injected delay*) antara baca dan tulis adalah "probe" yang disengaja untuk **memperlebar** race window.
+Meskipun begitu, probe effect tidak bisa dihilangkan sepenuhnya: timing tetap sedikit berubah. Maka seberapa cepat deadlock muncul di UI sebaiknya dibaca sebagai **bukti bahwa deadlock mungkin terjadi**, bukan ukuran presisi frekuensinya.
 
 ---
 
-## 10. Kaitan dengan Bab 5: penjadwalan
+## 7. Kaitan dengan Bab 5: penjadwalan
 
 - **Platform thread 1:1 (Bab 4):** setiap thread skenario adalah *kernel thread*, jadi dijadwalkan langsung oleh *scheduler* OS ke inti CPU yang tersedia, bukan oleh JVM.
-- **Context switch:** thread dihentikan lalu diganti lain karena *time slice* habis (*preemption*) atau karena thread memblokir. Titik pergantian ini **tidak dapat diprediksi** oleh program. Ini sebabnya race hanya muncul pada interleaving tertentu.
-- **Hasil berbeda tiap run:** urutan interleaving bergantung pada beban sistem, jumlah inti, dan timing. Karena itu `lost` pada RaceCounter `UNSAFE` bervariasi, dan deadlock `NAIVE` mungkin butuh beberapa putaran sebelum muncul.
+- **Context switch:** thread dihentikan lalu diganti lain karena *time slice* habis (*preemption*) atau karena thread memblokir. Titik pergantian ini **tidak dapat diprediksi** oleh program. Ini sebabnya deadlock hanya muncul pada interleaving tertentu.
+- **Hasil berbeda tiap run:** urutan interleaving bergantung pada beban sistem, jumlah inti, dan timing. Karena itu deadlock `NAIVE` mungkin butuh beberapa putaran sebelum muncul.
 - **Status thread dan antrean:** `RUNNING` ~ *ready/running*, `BLOCKED`/`WAITING` ~ antrean *waiting* (menunggu event/resource), `SLEEPING` ~ menunggu timer. Pada timeline Anda melihat langsung diagram status proses dari Bab 5, dalam bentuk waktu.
-- **Fairness dan aging:** gagasan di penjadwalan CPU (mencegah *starvation*) kembali pada `FAIR` ReadersWriters dan pemilihan korban deadlock.
+- **Fairness dan aging:** gagasan di penjadwalan CPU (mencegah *starvation*) kembali pada pemilihan korban deadlock.
 
 ---
 
-## 11. Glosarium
+## 8. Glosarium
 
 | Istilah Indonesia | Istilah Inggris |
 |-------------------|-----------------|

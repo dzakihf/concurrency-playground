@@ -1,7 +1,7 @@
 /**
  * REST client. All functions throw an Error with the server's {error} message on non-2xx.
  */
-import type { BankersRequest, BankersResponse, ParamValue, ScenarioInfo, StartRunResponse } from '@/contract'
+import type { ParamValue, ScenarioInfo, StartRunResponse } from '@/contract'
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -30,8 +30,4 @@ export function stopRun(runId: string): Promise<void> {
 
 export function setRunSpeed(runId: string, scale: number): Promise<void> {
   return request('POST', `/api/runs/${encodeURIComponent(runId)}/speed`, { scale })
-}
-
-export function postBankers(req: BankersRequest): Promise<BankersResponse> {
-  return request('POST', '/api/bankers', req)
 }

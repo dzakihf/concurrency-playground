@@ -32,22 +32,18 @@ class ReviewRegressionTest {
         return List.of();
     }
 
-    /** M2: after Stop, scenarios still emit their final result (race metric with final:true). */
+    /** M2: a stopped run ends with reason "stopped" and still carries its last dining metric. */
     @Test
-    void stoppedRaceRunStillEmitsFinalMetric() throws Exception {
+    void stoppedDiningRunEndsCleanly() throws Exception {
         AppServices services = new AppServices(bus, Wiring.scenarios(), Wiring.syncProvider(), Wiring.detectorProvider());
         RunManager rm = new RunManager(services);
-        String runId = rm.start("race-counter", Map.of("mode", "MUTEX", "increments", 10_000_000));
+        String runId = rm.start("dining-philosophers", Map.of("mode", "ORDERED"));
         Thread.sleep(700);
         rm.stop(runId);
         List<Event> events = awaitEnd(runId);
         assertEquals("stopped", events.get(events.size() - 1).data().get("reason"));
-        assertTrue(events.stream().anyMatch(e -> e.type() == EventType.METRIC
-                && "race".equals(e.data().get("kind")) && Boolean.TRUE.equals(e.data().get("final"))),
-                "final race metric missing after Stop");
-        // and the live estimate never showed a negative number of lost updates
-        assertTrue(events.stream().filter(e -> e.type() == EventType.METRIC && "race".equals(e.data().get("kind")))
-                .allMatch(e -> ((Number) e.data().get("lost")).longValue() >= 0));
+        assertTrue(events.stream().anyMatch(e -> e.type() == EventType.METRIC && "dining".equals(e.data().get("kind"))),
+                "dining metric missing");
     }
 
     /** M1: a dropped run frees its log; unknown afterwards. */

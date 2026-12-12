@@ -3,8 +3,10 @@ import {
   Background,
   BaseEdge,
   Controls,
+  Handle,
   MarkerType,
   Panel,
+  Position,
   ReactFlow,
   ReactFlowProvider,
   useNodesState,
@@ -42,7 +44,10 @@ function ThreadNodeView({ data }: NodeProps<ThreadNode>) {
           'animate-pulse border-emerald-500 bg-emerald-500/20 text-emerald-600 ring-4 ring-emerald-400/50 dark:text-emerald-400',
       )}
     >
+      {/* React Flow refuses edges to nodes without handles; WaitEdgeView draws its own path, so these stay hidden. */}
+      <Handle type="target" position={Position.Top} isConnectable={false} className="!opacity-0 !pointer-events-none" />
       {data.name}
+      <Handle type="source" position={Position.Bottom} isConnectable={false} className="!opacity-0 !pointer-events-none" />
     </div>
   )
 }

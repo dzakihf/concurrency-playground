@@ -18,6 +18,13 @@ public class ApiRoutes implements RouteRegistrar {
 
     /** Replay can be large: split it into frames of at most this many events. */
     private static final int MAX_EVENTS_PER_FRAME = 5000;
+    /**
+     * Open WebSockets the server accepts at once. Every socket costs a sender thread and a JSON replay of
+     * the whole run, so an unbounded number of viewers could still overload a small server.
+     */
+    static final int MAX_CONNECTIONS = 30;
+    /** Close code for a refused socket (the frontend shows "server busy" and does not retry). */
+    static final int CLOSE_TOO_MANY = 4429;
 
     private RunManager runs;
     private AppServices services;
@@ -167,6 +174,10 @@ public class ApiRoutes implements RouteRegistrar {
 
     private void configureWs(WsConfig ws) {
         ws.onConnect(ctx -> {
+            if (connections.size() >= MAX_CONNECTIONS) {
+                ctx.closeSession(CLOSE_TOO_MANY, "too many viewers");
+                return;
+            }
             String runId = ctx.pathParam("runId");
             Connection c = new Connection(ctx);
             connections.put(ctx.sessionId(), c);

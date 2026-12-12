@@ -1,6 +1,7 @@
 package playground.events;
 
 import playground.core.Event;
+import playground.core.EventBudget;
 import playground.core.EventSink;
 import playground.core.EventType;
 import playground.core.ThreadState;
@@ -103,8 +104,8 @@ final class RunRecorder implements EventSink {
         }
     }
 
-    /** Upper bound of recorded events per run (about 300 MB of heap in the worst case). */
-    static final long MAX_EVENTS = 1_500_000;
+    /** Upper bound of recorded events per run, scaled to the heap (see {@link EventBudget}). */
+    static final long MAX_EVENTS = EventBudget.perRun();
     private volatile boolean capped;
 
     private static boolean isHighVolume(EventType type, ThreadState state) {

@@ -62,7 +62,7 @@ export interface ScenarioInfo {
   params: ParamSchema[]
 }
 
-export type ScenarioId = 'race-counter' | 'producer-consumer' | 'dining-philosophers' | 'readers-writers'
+export type ScenarioId = 'dining-philosophers'
 
 /** POST /api/runs */
 export interface StartRunRequest {
@@ -79,34 +79,6 @@ export interface SpeedRequest {
 /** Error body of any non-2xx response. */
 export interface ApiError {
   error: string
-}
-
-/** POST /api/bankers */
-export interface BankersRequest {
-  available: number[]
-  max: number[][]
-  allocation: number[][]
-}
-export interface BankersStep {
-  /** 0-based index of this check */
-  index: number
-  /** process index being checked */
-  process: number
-  need: number[]
-  workBefore: number[]
-  /** true if need <= work, so the process can finish and release its allocation */
-  granted: boolean
-  /** work after releasing the allocation (equals workBefore when not granted) */
-  workAfter: number[]
-  /** finish[] after this step */
-  finish: boolean[]
-}
-export interface BankersResponse {
-  safe: boolean
-  /** safe sequence of process indices (partial when unsafe) */
-  sequence: number[]
-  need: number[][]
-  steps: BankersStep[]
 }
 
 // ---------------------------------------------------------------- Event payloads (data)
@@ -144,32 +116,6 @@ export interface DeadlockRecoveredData {
   resource: string | null
 }
 
-/** METRIC kind "race": final (and optionally periodic, with final=false) result of RaceCounter. */
-export interface RaceMetric {
-  kind: 'race'
-  mode: 'UNSAFE' | 'MUTEX' | 'ATOMIC'
-  expected: number
-  actual: number
-  lost: number
-  final: boolean
-}
-
-/** METRIC kind "buffer": ProducerConsumer state after every buffer change. */
-export interface BufferMetric {
-  kind: 'buffer'
-  mode: 'UNSAFE' | 'BUSY_WAIT' | 'SEMAPHORE' | 'MONITOR'
-  capacity: number
-  /** item id per slot, null = empty */
-  slots: (number | null)[]
-  produced: number
-  consumed: number
-  /** item ids consumed more than once */
-  duplicates: number[]
-  /** item ids produced but overwritten / never consumable */
-  lost: number[]
-  final: boolean
-}
-
 export type PhilosopherState = 'THINKING' | 'HUNGRY' | 'EATING'
 /** METRIC kind "dining": after every state or fork change. Fork i lies between philosopher i and i+1 (mod n); philosopher i's left fork is fork-i, right fork is fork-((i+1) mod n). */
 export interface DiningMetric {
@@ -181,25 +127,7 @@ export interface DiningMetric {
   forks: { index: number; resource: string; holder: number | null }[]
 }
 
-/** METRIC kind "rw": ReadersWriters state after every enter/leave. */
-export interface RwMetric {
-  kind: 'rw'
-  mode: 'READER_PREFERENCE' | 'WRITER_PREFERENCE' | 'FAIR'
-  inside: { threadId: number; name: string; role: 'reader' | 'writer' }[]
-  threads: {
-    threadId: number
-    name: string
-    role: 'reader' | 'writer'
-    /** cumulative ms spent waiting to enter */
-    totalWaitMs: number
-    /** longest single wait in ms */
-    maxWaitMs: number
-    accesses: number
-    waiting: boolean
-  }[]
-}
-
-export type AnyMetric = WfgMetric | RaceMetric | BufferMetric | DiningMetric | RwMetric
+export type AnyMetric = WfgMetric | DiningMetric
 export type MetricKind = AnyMetric['kind']
 
 /** Fixture file format: frontend/fixtures/<name>.json */
